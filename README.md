@@ -9,6 +9,7 @@
 A fast, offline-ready, portable Windows desktop utility for transforming standard **Windows Terminal**, **PowerShell 5**, **PowerShell 7**, and **Command Prompt (CMD)** into a cohesive modern developer setup in one click — wrapped in a **Zed.dev One Dark / One Light** frameless interface built with **.NET 10** and **WPF** using the embedded **Ioskeley Mono** typeface.
 
 [![Latest Release](https://img.shields.io/github/v/release/aozora-kenzu/Terminal-Beautifier?style=flat-square&color=98C379&label=Release)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest)
+[![CI](https://github.com/aozora-kenzu/Terminal-Beautifier/actions/workflows/ci.yml/badge.svg)](https://github.com/aozora-kenzu/Terminal-Beautifier/actions/workflows/ci.yml)
 [![Downloads](https://img.shields.io/github/downloads/aozora-kenzu/Terminal-Beautifier/total?style=flat-square&color=61AFEF&logo=github&label=Downloads)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=flat-square)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest)
 [![.NET 10 WPF](https://img.shields.io/badge/.NET%2010-WPF%20Single--File-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
@@ -100,7 +101,7 @@ TerminalBeautifier separates **portable user data** (stored next to the executab
 
 - **Runtime:** [.NET 10](https://dotnet.microsoft.com/) (`net10.0-windows`, self-contained single-file `win-x64`)
 - **UI Framework:** WPF (`UseWPF`, custom `WindowChrome` frameless shell, embedded `Ioskeley Mono`)
-- **Bundled CLI & Enhancements:** [Starship](https://starship.rs/), [eza](https://eza.rocks/), [Clink](https://chrisant996.github.io/clink/), [Terminal-Icons](https://github.com/devblackops/Terminal-Icons), [IoskeleyMono Nerd Font](https://github.com/ahmadkhalid/IoskeleyMono)
+- **Bundled CLI & Enhancements:** [Starship](https://starship.rs/), [eza](https://eza.rocks/), [Clink](https://chrisant996.github.io/clink/), [Terminal-Icons](https://github.com/devblackops/Terminal-Icons), [IoskeleyMono Nerd Font](https://github.com/ahatem/IoskeleyMono)
 - **Testing:** xUnit (`TerminalBeautifier.Tests`) + headless `--self-test` sandbox mode
 
 ---
@@ -162,6 +163,7 @@ Notes:
 
 - Terminal-Icons is auto-detected by **latest installed version** — no version is hardcoded.
 - The custom `starship.toml` is **optional**. If it is not found, `custom-default.toml` is skipped with a warning and the build continues with the 6 official Starship presets. Pass `-RequireCustomPreset` to fail the build instead when it is missing.
+- The Clink scripts (`starship.lua`, `eza.lua`) are vendored in `assets/clink-scripts/` and used by default, so a fresh clone can build without a local `%LOCALAPPDATA%\clink` profile. Override with `-ClinkScriptsDir` if yours differ.
 - If a tool cannot be found, the script lists every location it tried and how to override it, instead of failing on a single hardcoded path.
 - The script never downloads tools from the internet. Install the tools above first, or point the script at them.
 
@@ -177,12 +179,24 @@ You can also run headless sandbox verification directly on the compiled binary:
 .\dist\TerminalBeautifier.exe --self-test
 ```
 
+### Continuous Integration
+
+Every push and pull request to `main` runs GitHub Actions on `windows-latest` (see `.github/workflows/ci.yml`):
+
+- Installs Starship, eza, and Clink via winget, Terminal-Icons 0.11.0 from the PowerShell Gallery, and the IoskeleyMono Nerd Font from its latest GitHub release.
+- Runs `build.ps1 -PackOnly`, then `dotnet test TerminalBeautifier.sln`, then the full `build.ps1` publish.
+- Uploads `dist\TerminalBeautifier.exe` as a workflow artifact (kept 7 days).
+
+Two CI-only notes: the Clink scripts in `assets/clink-scripts/` are vendored so a fresh clone can build, and the `custom-default.toml` preset in CI comes from a minimal placeholder `starship.toml` — release builds from the maintainer's PC still use the real `starship.toml`. Check the run status on the [Actions tab](https://github.com/aozora-kenzu/Terminal-Beautifier/actions).
+
 ---
 
 ## Project Structure
 
 ```text
 Terminal-Beautifier/
+├── .github/workflows/                  # CI (build + test on windows-latest)
+├── assets/clink-scripts/               # Vendored starship.lua & eza.lua for Clink/CMD
 ├── build.ps1                           # Stages payload.zip and publishes single-file .exe
 ├── TerminalBeautifier.sln              # Visual Studio / dotnet solution
 ├── LICENSE                             # MIT License
