@@ -18,6 +18,14 @@
     Kalau ada file lisensi wajib yang hilang, build gagal dengan pesan yang
     jelas, bukan warning.
 
+    Build ini juga mencatat versi persis tiap tool yang dipakai
+    (Starship, eza, Clink, Terminal-Icons, IoskeleyMono Nerd Font, dan
+    .NET SDK/runtime) ke licenses/TOOL-VERSIONS.txt, yang ikut masuk ke
+    payload.zip dan arsip portable. Isi file itu harus disalin ke catatan
+    rilis (release notes) GitHub tiap rilis. Kalau versi sebuah tool tidak
+    bisa ditentukan, file mencatat "unknown" dan build menampilkan warning
+    — build TIDAK digagalkan karena itu.
+
     Semua lokasi tool bisa di-override, dengan urutan prioritas:
       1. Parameter script (-StarshipPath, -EzaPath, ...)
       2. Environment variable TERMINALBEAUTIFIER_*
@@ -287,6 +295,164 @@ function Copy-LicenseTexts {
 }
 
 # ---------------------------------------------------------------------------
+# Pencatatan versi tool (licenses/TOOL-VERSIONS.txt).
+# ---------------------------------------------------------------------------
+#
+# Starship, eza, dan Clink diinstal "latest" via winget, jadi versi persis
+# yang dikirim hanya diketahui saat build berjalan. Helper di sini menanyakan
+# versi tiap tool, lalu menulisnya ke satu file teks yang ikut masuk ke
+# payload.zip (licenses/) dan arsip portable (licenses/), supaya tiap rilis
+# membawa catatan versinya sendiri — isinya tinggal disalin ke release notes.
+#
+# Aturan kegagalan: versi yang tidak bisa ditentukan dicatat "unknown" dan
+# hanya menghasilkan warning. Build TIDAK BOLEH gagal hanya karena satu tool
+# tidak melaporkan versinya (berbeda dengan file lisensi yang hilang).
+# Jadi semua helper di bawah ini menelan error dan mengembalikan $null,
+# bukan throw.
+
+# Menjalankan "<exe> <argumen>" dan mengambil nomor versi pertama
+# (mis. "1.23.0" dari "starship 1.23.0", "0.21.0" dari "v0.21.0 [+git]",
+# "10.0.100" dari "dotnet --version"). Mengembalikan $null kalau exe tidak
+# bisa dijalankan, exit code bukan 0, atau tidak ada nomor versi di output.
+function Get-VersionFromCommand {
+    param(
+        [string]$ExePath,
+        [string]$Arguments
+    )
+    try {
+        if ([string]::IsNullOrWhiteSpace($ExePath)) { return $null }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $ExePath
+        $psi.Arguments = $Arguments
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $stdout = $proc.StandardOutput.ReadToEnd()
+        $stderr = $proc.StandardError.ReadToEnd()
+        $proc.WaitForExit()
+        if ($proc.ExitCode -ne 0) { return $null }
+        $output = "$stdout`n$stderr"
+        $m = [regex]::Match($output, "v?(\d+\.\d+\.\d+(?:\.\d+)?)")
+        if ($m.Success) { return $m.Groups[1].Value }
+        return $null
+    }
+    catch {
+        return $null
+    }
+}
+
+# Versi produk dari metadata file PE (ProductVersion), dipakai sebagai
+# cadangan kalau "<exe> --version" tidak dikenali. Mengembalikan $null kalau
+# file tidak ada atau tidak punya metadata versi.
+function Get-FileProductVersion {
+    param([string]$Path)
+    try {
+        if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+        $raw = (Get-Item -LiteralPath $Path).VersionInfo.ProductVersion
+        if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
+        $m = [regex]::Match($raw, "(\d+\.\d+\.\d+(?:\.\d+)?)")
+        if ($m.Success) { return $m.Groups[1].Value }
+        return $raw.Trim()
+    }
+    catch {
+        return $null
+    }
+}
+
+# Versi runtime .NET tertinggi dari "dotnet --list-runtimes"
+# (baris "Microsoft.NETCore.App 10.0.0 [...]"). $null kalau tidak ketemu.
+function Get-DotNetRuntimeVersion {
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = "dotnet"
+        $psi.Arguments = "--list-runtimes"
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $stdout = $proc.StandardOutput.ReadToEnd()
+        $proc.StandardError.ReadToEnd() | Out-Null
+        $proc.WaitForExit()
+        if ($proc.ExitCode -ne 0) { return $null }
+        $versions = @()
+        foreach ($line in ($stdout -split "`n")) {
+            $m = [regex]::Match($line, "^Microsoft\.NETCore\.App\s+(\d+\.\d+\.\d+)")
+            if ($m.Success) { $versions += $m.Groups[1].Value }
+        }
+        if ($versions.Count -eq 0) { return $null }
+        # @(...) wajib: tanpa itu, satu string hasil Sort-Object akan
+        # diindeks per karakter ("10.0.0"[0] = "1").
+        $sorted = @($versions | Sort-Object -Descending -Property `
+            @{ Expression = { try { [version]$_ } catch { [version]"0.0.0" } } })
+        return $sorted[0]
+    }
+    catch {
+        return $null
+    }
+}
+
+# Merangkai isi licenses/TOOL-VERSIONS.txt dari variabel $script:ToolVersions
+# yang dikumpulkan saat build berjalan. Dipanggil saat staging licenses
+# (payload dan portable); hasil pertama di-cache supaya kedua file isinya
+# identik, termasuk stempel waktunya.
+$script:ToolVersionsText = $null
+$script:ToolVersions = @{}
+
+function New-ToolVersionsContent {
+    if ($script:ToolVersionsText) { return $script:ToolVersionsText }
+    $stamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    $v = $script:ToolVersions
+    $lines = @()
+    $lines += "# TerminalBeautifier — versi tool yang dipakai build ini"
+    $lines += "#"
+    $lines += "# File ini dibuat otomatis oleh build.ps1 di setiap build dan ikut"
+    $lines += "# terkirim di dalam payload.zip (licenses/) dan arsip portable"
+    $lines += "# (licenses/). Salin isinya ke catatan rilis (release notes) GitHub"
+    $lines += "# tiap rilis, supaya versi persis tiap tool yang dikirim tercatat."
+    $lines += "# Versi yang tidak bisa ditentukan tercatat sebagai 'unknown' — itu"
+    $lines += "# tidak menggagalkan build, tapi sebaiknya diperiksa sebelum rilis."
+    $lines += "#"
+    $lines += "# Dibuat: $stamp (UTC)"
+    $lines += "# Aplikasi: $($v.AppVersion)"
+    $lines += ""
+    $lines += "Aplikasi (TerminalBeautifier): $($v.AppVersion)"
+    $lines += ".NET SDK: $($v.DotNetSdk)"
+    $lines += ".NET runtime (Microsoft.NETCore.App): $($v.DotNetRuntime)"
+    $lines += "Starship: $($v.Starship) ($($v.StarshipPath))"
+    $lines += "eza: $($v.Eza) ($($v.EzaPath))"
+    $lines += "Clink: $($v.Clink) ($($v.ClinkDir))"
+    $lines += "Terminal-Icons: $($v.TerminalIcons) ($($v.TerminalIconsDir))"
+    $lines += "IoskeleyMono Nerd Font: $($v.NerdFontVersion)"
+    $lines += "  Sumber: rilis terbaru https://github.com/ahatem/IoskeleyMono/releases"
+    foreach ($font in $v.NerdFontFiles) {
+        $lines += "  File: $($font.Name) — $($font.Source)"
+    }
+    $lines += "IoskeleyMono UI fonts: $($v.UiFontVersion)"
+    foreach ($font in $v.UiFontFiles) {
+        $lines += "  File: $($font.Name) — $($font.Source)"
+    }
+    $script:ToolVersionsText = ($lines -join "`n") + "`n"
+    return $script:ToolVersionsText
+}
+
+# Menulis licenses/TOOL-VERSIONS.txt (UTF-8 tanpa BOM) ke folder licenses
+# yang sedang di-staging. Tidak pernah throw karena versi yang hilang.
+function Write-ToolVersionsFile {
+    param([string]$DestinationDir)
+    $content = New-ToolVersionsContent
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText(
+        (Join-Path $DestinationDir "TOOL-VERSIONS.txt"), $content, $utf8NoBom)
+}
+
+
+# ---------------------------------------------------------------------------
 # Resolve semua input build (param > env var > auto-discovery)
 # ---------------------------------------------------------------------------
 
@@ -443,6 +609,7 @@ if (-not (Test-Path $AppIconPath)) {
 }
 
 New-Item -ItemType Directory -Path $UiFontsDestDir -Force | Out-Null
+$script:ToolVersions.UiFontFiles = @()
 foreach ($uiFont in @("IoskeleyMono-Regular.ttf", "IoskeleyMono-SemiBold.ttf", "IoskeleyMono-Bold.ttf")) {
     $destUiFont = Join-Path $UiFontsDestDir $uiFont
     if (-not (Test-Path $destUiFont)) {
@@ -455,6 +622,11 @@ foreach ($uiFont in @("IoskeleyMono-Regular.ttf", "IoskeleyMono-SemiBold.ttf", "
         }
         Copy-Item $srcUiFont $destUiFont -Force
         Write-Host "Disalin UI font: $uiFont"
+        $script:ToolVersions.UiFontFiles += @{ Name = $uiFont; Source = $srcUiFont }
+    }
+    else {
+        # Font sudah ada di repo (src\TerminalBeautifier\Assets\Fonts).
+        $script:ToolVersions.UiFontFiles += @{ Name = $uiFont; Source = "src\TerminalBeautifier\Assets\Fonts (sudah ada di repo)" }
     }
 }
 
@@ -467,6 +639,61 @@ Write-Host "Terminal-Icons: $TerminalIconsDirResolved"
 if ($CustomStarshipTomlResolved) {
     Write-Host "starship.toml kustom: $CustomStarshipTomlResolved"
 }
+
+# ---------------------------------------------------------------------------
+# Kumpulkan versi tool untuk licenses/TOOL-VERSIONS.txt.
+# ---------------------------------------------------------------------------
+# Versi aplikasi dibaca dari <Version> di csproj di sini (bukan hanya saat
+# membuat arsip portable), supaya file versi yang masuk payload.zip juga
+# mencatatnya. Blok arsip portable di bawah memakai $AppVersion ini kalau
+# sudah terisi.
+$csprojForVersion = Join-Path $RootDir "src\TerminalBeautifier\TerminalBeautifier.csproj"
+$csprojTextForVersion = Get-Content -LiteralPath $csprojForVersion -Raw
+$versionMatchForVersion = [regex]::Match($csprojTextForVersion, "<Version>([^<]+)</Version>")
+$AppVersion = if ($versionMatchForVersion.Success) { $versionMatchForVersion.Groups[1].Value.Trim() } else { $null }
+if ([string]::IsNullOrWhiteSpace($AppVersion)) {
+    Write-Warning "Versi <Version> tidak ditemukan di $csprojForVersion, memakai 1.0.1 untuk catatan versi."
+    $AppVersion = "1.0.1"
+}
+
+# Clink: coba "clink_x64.exe --version" dulu; kalau tidak dikenali, pakai
+# ProductVersion dari metadata file exe-nya. Keduanya gagal -> unknown.
+$clinkExe = Join-Path $ClinkDirResolved "clink_x64.exe"
+$clinkVersion = Get-VersionFromCommand -ExePath $clinkExe -Arguments "--version"
+if (-not $clinkVersion) {
+    $clinkVersion = Get-FileProductVersion -Path $clinkExe
+}
+
+$script:ToolVersions.AppVersion = $AppVersion
+$script:ToolVersions.DotNetSdk = Get-VersionFromCommand -ExePath "dotnet" -Arguments "--version"
+$script:ToolVersions.DotNetRuntime = Get-DotNetRuntimeVersion
+$script:ToolVersions.Starship = Get-VersionFromCommand -ExePath $StarshipExe -Arguments "--version"
+$script:ToolVersions.StarshipPath = $StarshipExe
+$script:ToolVersions.Eza = Get-VersionFromCommand -ExePath $EzaExe -Arguments "--version"
+$script:ToolVersions.EzaPath = $EzaExe
+$script:ToolVersions.Clink = $clinkVersion
+$script:ToolVersions.ClinkDir = $ClinkDirResolved
+$script:ToolVersions.TerminalIcons = $TerminalIconsVersion
+$script:ToolVersions.TerminalIconsDir = $TerminalIconsDirResolved
+# Versi font tidak bisa dibaca dengan andal dari file TTF (metadata font
+# tidak menyimpan nomor versi rilis yang konsisten), jadi dicatat "unknown"
+# beserta nama file dan sumbernya — lihat langkah staging font di bawah.
+$script:ToolVersions.NerdFontVersion = "unknown — versi tidak tercatat di metadata file TTF"
+$script:ToolVersions.NerdFontFiles = @()
+$script:ToolVersions.UiFontVersion = "unknown — versi tidak tercatat di metadata file TTF"
+
+# Isi "unknown" untuk tool yang versinya tidak ketemu, dan tampilkan semuanya
+# di log supaya maintainer langsung melihatnya sebelum rilis.
+foreach ($key in @("DotNetSdk", "DotNetRuntime", "Starship", "Eza", "Clink", "TerminalIcons")) {
+    if ([string]::IsNullOrWhiteSpace($script:ToolVersions[$key])) {
+        $script:ToolVersions[$key] = "unknown"
+        Write-Warning "Versi $key tidak bisa ditentukan — dicatat 'unknown' di TOOL-VERSIONS.txt."
+    }
+}
+Write-Host "=== Versi tool untuk TOOL-VERSIONS.txt ===" -ForegroundColor Cyan
+Write-Host ".NET SDK: $($script:ToolVersions.DotNetSdk) | runtime: $($script:ToolVersions.DotNetRuntime)"
+Write-Host "Starship: $($script:ToolVersions.Starship) | eza: $($script:ToolVersions.Eza) | Clink: $($script:ToolVersions.Clink)"
+Write-Host "Terminal-Icons: $($script:ToolVersions.TerminalIcons)"
 
 if (Test-Path $StageDir) {
     Remove-Item $StageDir -Recurse -Force
@@ -530,6 +757,7 @@ try {
                 "-NerdFontsDir atau environment variable TERMINALBEAUTIFIER_NERD_FONTS.")
         }
         Copy-Item $src (Join-Path $StageFonts $ff) -Force
+        $script:ToolVersions.NerdFontFiles += @{ Name = $ff; Source = $src }
     }
 
     # 5. modules/Terminal-Icons/<versi terdeteksi>
@@ -593,6 +821,7 @@ try {
         Copy-Item $src (Join-Path $StageLicenses $doc) -Force
     }
     Copy-LicenseTexts -DestinationDir $StageLicenses
+    Write-ToolVersionsFile -DestinationDir $StageLicenses
 
     # Pack into Assets\payload.zip
     New-Item -ItemType Directory -Path $AssetsDir -Force | Out-Null
@@ -651,12 +880,16 @@ Write-Host "`n=== Membuat arsip portable untuk rilis ===" -ForegroundColor Cyan
 
 # Versi diambil dari <Version> di csproj supaya nama arsip tidak pernah
 # ketinggalan dari versi aplikasi.
-$csprojText = Get-Content -LiteralPath $csproj -Raw
-$versionMatch = [regex]::Match($csprojText, "<Version>([^<]+)</Version>")
-$AppVersion = if ($versionMatch.Success) { $versionMatch.Groups[1].Value.Trim() } else { $null }
+# $AppVersion sudah dibaca sebelum staging (untuk TOOL-VERSIONS.txt);
+# baca ulang hanya kalau belum terisi.
 if ([string]::IsNullOrWhiteSpace($AppVersion)) {
-    Write-Warning "Versi <Version> tidak ditemukan di $csproj, memakai 1.0.1 untuk nama arsip."
-    $AppVersion = "1.0.1"
+    $csprojText = Get-Content -LiteralPath $csproj -Raw
+    $versionMatch = [regex]::Match($csprojText, "<Version>([^<]+)</Version>")
+    $AppVersion = if ($versionMatch.Success) { $versionMatch.Groups[1].Value.Trim() } else { $null }
+    if ([string]::IsNullOrWhiteSpace($AppVersion)) {
+        Write-Warning "Versi <Version> tidak ditemukan di $csproj, memakai 1.0.1 untuk nama arsip."
+        $AppVersion = "1.0.1"
+    }
 }
 $PortableZipName = "TerminalBeautifier-v$AppVersion-windows-x64-portable.zip"
 $PortableZip = Join-Path $DistDir $PortableZipName
@@ -677,6 +910,7 @@ try {
     $PortableLicenses = Join-Path $PortableStageDir "licenses"
     New-Item -ItemType Directory -Path $PortableLicenses -Force | Out-Null
     Copy-LicenseTexts -DestinationDir $PortableLicenses
+    Write-ToolVersionsFile -DestinationDir $PortableLicenses
 
     if (Test-Path $PortableZip) {
         Remove-Item $PortableZip -Force

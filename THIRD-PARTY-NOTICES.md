@@ -34,11 +34,13 @@ and are included in the portable release zip under `licenses/`.
 > `.github/workflows/ci.yml` and expected by the payload tests). Starship,
 > eza, and Clink are installed from winget at build time, so the exact
 > version shipped in any given release is whichever version winget supplied
-> on the build machine that day. Record the versions printed by `build.ps1`
-> in the release notes of each release. The IoskeleyMono TTF files committed
+> on the build machine that day. `build.ps1` records those exact versions
+> in `licenses/TOOL-VERSIONS.txt`, which ships inside `payload.zip` and
+> the portable release zip — copy its contents into the release notes of
+> each release. The IoskeleyMono TTF files committed
 > under `src/TerminalBeautifier/Assets/Fonts/` carry no version record in
 > this repo; the version can only be determined from the font files'
-> metadata.
+> metadata, so the file records their names and sources instead.
 
 ---
 
@@ -121,10 +123,10 @@ and is covered by the same ISC license.
   > a copy of the GPL-3.0. Since this change, `build.ps1` ships both with
   > every distribution: the GPL-3.0 text (`licenses/GPL-3.0.txt`) and a
   > written source offer (`licenses/SOURCE-OFFER.txt`) pointing at the
-  > Clink source repository. What still depends on the maintainer is
-  > recording the exact Clink version in each release's notes (see
-  > "Known gaps" below) — the offer points at the repository, and the
-  > release notes must say which version was shipped.
+  > Clink source repository. The exact Clink version shipped in each
+  > release is recorded automatically by `build.ps1` in
+  > `licenses/TOOL-VERSIONS.txt` (see "Known gaps" below) — copy it into
+  > the release notes so the offer can be matched to the shipped version.
 
 ## Terminal-Icons
 
@@ -297,16 +299,26 @@ These are not legal advice, but things that are still open.
    `THIRD-PARTY-NOTICES.md`, `LICENSE`, `README.md`, and the `licenses/`
    folder — so the notices reach the people who receive the binaries, and
    the zip is no longer assembled by hand.
+4. **Recording exact tool versions — closed (recording, not pinning).**
+   `build.ps1` now writes `licenses/TOOL-VERSIONS.txt` at build time with
+   the exact Starship, eza, Clink, Terminal-Icons, IoskeleyMono font, and
+   .NET SDK/runtime versions, and ships it inside `payload.zip`
+   (`licenses/`) and the portable release zip (`licenses/`). The
+   maintainer still has to copy its contents into each release's notes on
+   GitHub. Font versions are recorded as `unknown` with file names and
+   sources, because no reliable version is stored in the TTF metadata.
 
 ### Still open
 
-4. **Unpinned versions.** Starship, eza, Clink, the IoskeleyMono Nerd
-   Font, and the .NET runtime are all "latest at build time". Pin or at
-   least record the exact versions in each release so the notices — and
-   the Corresponding Source offer, which depends on knowing which Clink
-   version was shipped — stay accurate; the IoskeleyMono UI fonts
-   committed in the repo have no recorded version at all.
-5. **Nerd Font glyph set unverified.** The exact set of icon glyphs (and
+5. **Unpinned versions.** Starship, eza, Clink, the IoskeleyMono Nerd
+   Font, and the .NET runtime are all "latest at build time" — only
+   Terminal-Icons is pinned (0.11.0). Pinning is still open; what changed
+   is that the exact versions are now *recorded* per release (see item 4
+   above), so the notices — and the Corresponding Source offer, which
+   depends on knowing which Clink version was shipped — can be matched to
+   the shipped binaries. The IoskeleyMono UI fonts committed in the repo
+   have no recorded version at all.
+6. **Nerd Font glyph set unverified.** The exact set of icon glyphs (and
    their individual licenses) in the specific IoskeleyMono Nerd Font build
    shipped by this project has not been verified from the font files
    themselves; the Nerd Fonts `license-audit.md` is the authoritative
