@@ -1,0 +1,132 @@
+<UserControl x:Class="TerminalBeautifier.Views.ImportPresetOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid
+          Background="{DynamicResource OverlayScrimBrush}">
+        <Border Width="540"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Background="{DynamicResource BgSurfaceBrush}"
+                BorderBrush="{DynamicResource BorderStrongBrush}"
+                BorderThickness="1"
+                CornerRadius="6">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="44" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        BorderBrush="{DynamicResource BorderHairlineBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="16,0,10,0">
+                    <Grid>
+                        <TextBlock Text="+ Import Custom Starship Preset"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource InkPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <Button Content="&#x2715;"
+                                Click="CloseOverlayBtn_Click"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource TitleBarButtonStyle}" />
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Row="1" Margin="16,14">
+                    <TextBlock Text="Preset Name (optional)"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource InkPrimaryBrush}"
+                               Margin="0,0,0,5" />
+                    <TextBox x:Name="ImportNameTextBox"
+                             Background="{DynamicResource CheckBoxBgBrush}"
+                             Foreground="{DynamicResource InkPrimaryBrush}"
+                             BorderBrush="{DynamicResource CheckBoxBorderBrush}"
+                             BorderThickness="1"
+                             Padding="9,7"
+                             FontSize="12"
+                             Margin="0,0,0,12" />
+
+                    <TextBlock Text="GitHub / Gist / Raw URL or Local .toml File Path"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource InkPrimaryBrush}"
+                               Margin="0,0,0,4" />
+                    <TextBlock Text="Example: https://github.com/user/repo/blob/main/starship.toml"
+                               FontSize="10.5"
+                               Foreground="{DynamicResource InkMutedBrush}"
+                               Margin="0,0,0,5" />
+                    <TextBox x:Name="ImportUrlTextBox"
+                             TextChanged="ImportUrlTextBox_TextChanged"
+                             Background="{DynamicResource CheckBoxBgBrush}"
+                             Foreground="{DynamicResource InkPrimaryBrush}"
+                             BorderBrush="{DynamicResource CheckBoxBorderBrush}"
+                             BorderThickness="1"
+                             Padding="9,7"
+                             FontSize="12"
+                             Margin="0,0,0,12" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0"
+                                x:Name="ImportBrowseBtn"
+                                Content="Browse .toml File..."
+                                Click="ImportBrowseBtn_Click"
+                                Style="{StaticResource BaseActionButton}"
+                                Background="{DynamicResource BgSubtleBrush}"
+                                BorderBrush="{DynamicResource BorderStrongBrush}"
+                                Foreground="{DynamicResource InkPrimaryBrush}"
+                                Padding="12,7"
+                                FontSize="11.5" />
+                        <TextBlock Grid.Column="1"
+                                   x:Name="ImportLocalFileText"
+                                   Text="No local file selected"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource InkMutedBrush}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="10,0,0,0" />
+                    </Grid>
+
+                    <TextBlock x:Name="ImportErrorText"
+                               Visibility="Collapsed"
+                               FontSize="11"
+                               Foreground="{DynamicResource RestoreFgBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,12,0,0" />
+                </StackPanel>
+
+                <Border Grid.Row="2"
+                        BorderBrush="{DynamicResource BorderHairlineBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="16,11">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="ImportCancelBtn"
+                                Content="Cancel"
+                                Click="CloseOverlayBtn_Click"
+                                Style="{StaticResource BaseActionButton}"
+                                Background="{DynamicResource BgSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderStrongBrush}"
+                                Foreground="{DynamicResource InkPrimaryBrush}"
+                                Padding="14,7"
+                                Margin="0,0,8,0" />
+                        <Button x:Name="ImportSubmitBtn"
+                                Content="Import &amp; Validate"
+                                Click="ImportSubmitBtn_Click"
+                                Style="{StaticResource BaseActionButton}"
+                                Background="{DynamicResource ZedBlueBrush}"
+                                BorderBrush="{DynamicResource ZedBlueBrush}"
+                                Foreground="#FFFFFF"
+                                Padding="14,7" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

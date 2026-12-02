@@ -1,0 +1,59 @@
+<UserControl x:Class="TerminalBeautifier.Views.ActionBarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border
+            Background="{DynamicResource BgSurfaceBrush}"
+            BorderBrush="{DynamicResource BorderHairlineBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="18,12">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button Grid.Column="0"
+                    x:Name="BackupBtn"
+                    Content="Backup Now"
+                    ToolTip="Save a portable snapshot of your current terminal configuration"
+                    Click="BackupBtn_Click"
+                    Style="{StaticResource BaseActionButton}"
+                    Background="{DynamicResource BgSubtleBrush}"
+                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                    Foreground="{DynamicResource InkPrimaryBrush}" />
+
+            <Button Grid.Column="2"
+                    x:Name="RestoreBtn"
+                    Content="Restore"
+                    ToolTip="Revert terminal settings back to initial backup"
+                    Click="RestoreBtn_Click"
+                    Style="{StaticResource BaseActionButton}"
+                    Background="{DynamicResource RestoreBgBrush}"
+                    BorderBrush="{DynamicResource RestoreBorderBrush}"
+                    Foreground="{DynamicResource RestoreFgBrush}" />
+
+            <Button Grid.Column="4"
+                    x:Name="PresetOnlyBtn"
+                    Content="Switch Preset Only"
+                    Click="PresetOnlyBtn_Click"
+                    Style="{StaticResource BaseActionButton}"
+                    Background="{DynamicResource BgSurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                    Foreground="{DynamicResource InkPrimaryBrush}" />
+
+            <Button Grid.Column="6"
+                    x:Name="ApplyBtn"
+                    Content="Apply &amp; Beautify (1-Click)"
+                    Click="ApplyBtn_Click"
+                    Style="{StaticResource BaseActionButton}"
+                    Background="{DynamicResource ZedBlueBrush}"
+                    BorderBrush="{DynamicResource ZedBlueBrush}"
+                    Foreground="#FFFFFF" />
+        </Grid>
+    </Border>
+</UserControl>
