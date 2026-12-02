@@ -299,9 +299,11 @@ $ClinkDirResolved = Resolve-ToolDirectory -Override $ClinkDirOverride `
     -DiscoveryCandidates $clinkCandidates -Label "Clink directory" `
     -ParamName "ClinkDir" -EnvName "TERMINALBEAUTIFIER_CLINK_DIR"
 
-# Skrip Clink (starship.lua, eza.lua): %LOCALAPPDATA%\clink, %APPDATA%\clink,
-# lalu folder instalasi Clink itu sendiri.
+# Skrip Clink (starship.lua, eza.lua): pertama folder repo assets\clink-scripts
+# (vendored — supaya build jalan di PC mana pun dan di CI), lalu
+# %LOCALAPPDATA%\clink, %APPDATA%\clink, dan folder instalasi Clink itu sendiri.
 $clinkScriptsCandidates = @(
+    (Join-Path -Path $RootDir -ChildPath "assets\clink-scripts"),
     (Join-PathSafe -Parent $localAppData -Child "clink"),
     (Join-PathSafe -Parent $appData -Child "clink"),
     $ClinkDirResolved
