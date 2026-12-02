@@ -1,0 +1,146 @@
+# CI untuk TerminalBeautifier (.NET 10 WPF, Windows).
+#
+# Satu job `build-and-test` di windows-latest:
+#   1. Instal tool yang dibutuhkan build.ps1 -PackOnly (winget + PowerShell
+#      Gallery + rilis GitHub IoskeleyMono).
+#   2. build.ps1 -PackOnly  -> payload.zip (wajib sebelum dotnet test, karena
+#      test PayloadContainsAllExpectedAssets membaca payload.zip yang
+#      di-embed sebagai resource).
+#   3. dotnet test TerminalBeautifier.sln (14 test).
+#   4. build.ps1 penuh      -> dist/TerminalBeautifier.exe, di-upload sebagai
+#      artifact (retensi 7 hari).
+#
+# Dua catatan khusus CI (lihat juga README > Continuous Integration):
+# - Skrip Clink (starship.lua, eza.lua) di-vendor di assets/clink-scripts/,
+#   karena file itu sebelumnya hanya ada di %LOCALAPPDATA%\clink di PC
+#   maintainer dan tidak ada di repo — tanpa itu PackOnly tidak bisa jalan
+#   di runner bersih.
+# - Preset custom-default.toml di CI dibuat dari starship.toml placeholder
+#   minimal, karena starship.toml asli maintainer tidak ada di repo.
+#   Test payload mengharuskan presets/custom-default.toml ada di dalam zip.
+#   Build rilis dari PC maintainer tetap memakai starship.toml aslinya.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install Starship, eza and Clink (winget)
+        shell: pwsh
+        run: |
+          winget install --id Starship.Starship -e --silent --accept-source-agreements --accept-package-agreements
+          winget install --id eza-community.eza -e --silent --accept-source-agreements --accept-package-agreements
+          winget install --id chrisant996.Clink -e --silent --accept-source-agreements --accept-package-agreements
+
+      - name: Install Terminal-Icons 0.11.0 (PowerShell Gallery)
+        shell: pwsh
+        run: |
+          # Versi 0.11.0 di-pin karena test payload mengharapkan
+          # modules/Terminal-Icons/0.11.0/ di dalam payload.zip.
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module Terminal-Icons -RequiredVersion 0.11.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Get-Module Terminal-Icons -ListAvailable | Select-Object Name, Version, Path | Format-Table -AutoSize
+
+      - name: Download IoskeleyMono Nerd Font
+        shell: pwsh
+        run: |
+          # build.ps1 mencari 4 file Nerd Font di tools/fonts/ (salah satu
+          # lokasi discovery-nya). Ambil dari rilis terbaru ahatem/IoskeleyMono
+          # lewat URL redirect resmi GitHub (tanpa API, supaya tidak kena
+          # rate limit API anonim).
+          $url = 'https://github.com/ahatem/IoskeleyMono/releases/latest/download/IoskeleyMono-NerdFont.zip'
+          Write-Host "Mengunduh IoskeleyMono-NerdFont.zip (rilis terbaru)"
+          New-Item -ItemType Directory -Force -Path 'tools/fonts' | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP 'IoskeleyMono-NerdFont.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          # Zip-nya besar (seluruh family, ~165 MB): ekstrak HANYA 4 file
+          # yang dibutuhkan build.ps1, jangan seluruh isi zip.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $wanted = @(
+              'IoskeleyMonoNerdFont-Regular.ttf'
+              'IoskeleyMonoNerdFont-Bold.ttf'
+              'IoskeleyMonoNerdFont-Italic.ttf'
+              'IoskeleyMonoNerdFont-BoldItalic.ttf'
+            )
+            foreach ($file in $wanted) {
+              $entry = $archive.Entries | Where-Object { $_.FullName -like "*/$file" -or $_.FullName -eq $file } | Select-Object -First 1
+              if (-not $entry) {
+                Write-Host 'Entri yang ada di dalam zip:'
+                $archive.Entries | Select-Object -ExpandProperty FullName
+                throw "Font $file tidak ditemukan di dalam IoskeleyMono-NerdFont.zip."
+              }
+              Write-Host "Mengekstrak $($entry.FullName)"
+              [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path 'tools/fonts' $file), $true)
+            }
+          }
+          finally {
+            $archive.Dispose()
+          }
+          Get-ChildItem 'tools/fonts' | Format-Table Name, Length -AutoSize
+
+      - name: Create placeholder custom starship.toml for CI
+        shell: pwsh
+        run: |
+          # CI tidak punya starship.toml pribadi maintainer. Tanpa file ini,
+          # build.ps1 melewati custom-default.toml dan test payload gagal
+          # (StarshipPreset.Catalog mengharapkan presets/custom-default.toml).
+          # Pakai preset minimal yang valid; build rilis tetap memakai
+          # starship.toml asli dari PC maintainer.
+          $toml = @'
+          # CI placeholder only — the release "My Setup (Default)" preset comes
+          # from the maintainer's own starship.toml on a local build.
+          add_newline = false
+          [character]
+          success_symbol = "[❯](bold green)"
+          error_symbol = "[❯](bold red)"
+          '@
+          $tomlPath = Join-Path $env:RUNNER_TEMP 'starship.ci.toml'
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText($tomlPath, $toml, $utf8NoBom)
+          "CI_STARSHIP_TOML=$tomlPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Pack payload
+        shell: pwsh
+        run: pwsh -NoProfile -File build.ps1 -PackOnly -CustomStarshipToml "$env:CI_STARSHIP_TOML"
+
+      - name: Run tests
+        shell: pwsh
+        run: dotnet test TerminalBeautifier.sln --nologo
+
+      - name: Build portable exe
+        shell: pwsh
+        run: pwsh -NoProfile -File build.ps1 -CustomStarshipToml "$env:CI_STARSHIP_TOML"
+
+      - name: Upload portable exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: TerminalBeautifier-windows-x64
+          path: dist/TerminalBeautifier.exe
+          retention-days: 7
