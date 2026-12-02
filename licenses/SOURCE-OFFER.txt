@@ -17,8 +17,11 @@ shipped in this release can be obtained from the Clink source repository:
     https://github.com/chrisant996/clink
 
 The exact Clink version shipped in a given release is the version winget
-supplied on the build machine that day; it is recorded in that release's
-notes on GitHub (https://github.com/aozora-kenzu/Terminal-Beautifier/releases).
+supplied on the build machine that day; it is recorded automatically by
+build.ps1 in licenses/TOOL-VERSIONS.txt, which ships with this release
+(in payload.zip and in the portable zip, under licenses/), and its
+contents are copied to that release's notes on GitHub
+(https://github.com/aozora-kenzu/Terminal-Beautifier/releases).
 If you received this software on physical media, you may also request a
 copy of the Corresponding Source from the distributor (AKZ Team) at the
 contact listed in README.md, for at least three years from the date of
@@ -34,11 +37,14 @@ its repository:
 
     https://github.com/eza-community/eza
 
-The exact eza version shipped in a given release is recorded in that
-release's notes on GitHub (see the link above).
+The exact eza version shipped in a given release is recorded automatically
+by build.ps1 in licenses/TOOL-VERSIONS.txt, which ships with this release
+(see above), and its contents are copied to that release's notes on GitHub
+(see the link above).
 
 Other components
 -----------------
 
 See THIRD-PARTY-NOTICES.md (shipped next to this folder) for the full list
 of bundled components, their licenses, and their source repositories.
+

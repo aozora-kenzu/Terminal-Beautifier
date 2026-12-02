@@ -27,7 +27,7 @@ A fast, offline-ready, portable Windows desktop utility for transforming standar
 Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) page:
 
 - **Standalone Portable `.exe`**: [TerminalBeautifier.exe](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest/download/TerminalBeautifier.exe) — single-file self-contained executable with embedded tools & fonts, no installation required.
-- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.1-windows-x64-portable.zip` from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`). The zip is created by `build.ps1` after publishing.
+- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.1-windows-x64-portable.zip` from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`, `TOOL-VERSIONS.txt`). The zip is created by `build.ps1` after publishing.
 
 ---
 
@@ -166,7 +166,8 @@ Notes:
 - The Clink scripts (`starship.lua`, `eza.lua`) are vendored in `assets/clink-scripts/` and used by default, so a fresh clone can build without a local `%LOCALAPPDATA%\clink` profile. Override with `-ClinkScriptsDir` if yours differ.
 - If a tool cannot be found, the script lists every location it tried and how to override it, instead of failing on a single hardcoded path.
 - The script never downloads tools from the internet. Install the tools above first, or point the script at them.
-- License files travel with the binaries: `payload.zip` contains a `licenses/` folder (`LICENSE`, `THIRD-PARTY-NOTICES.md`, `GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`), and the portable zip contains the same files. If any of them is missing from the repo, the build fails instead of silently shipping binaries without their license texts.
+- License files travel with the binaries: `payload.zip` contains a `licenses/` folder (`LICENSE`, `THIRD-PARTY-NOTICES.md`, `GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`, `TOOL-VERSIONS.txt`), and the portable zip contains the same files. If any of them is missing from the repo, the build fails instead of silently shipping binaries without their license texts.
+- Tool versions are recorded automatically: every build writes the exact versions of Starship, eza, Clink, Terminal-Icons, the IoskeleyMono fonts, and the .NET SDK/runtime into `licenses/TOOL-VERSIONS.txt` (inside `payload.zip` and the portable zip). Copy that file's contents into the GitHub release notes of each release. A version that cannot be determined is recorded as `unknown` with a build warning — it never fails the build.
 
 The single-file standalone executable is output to:
 
@@ -192,7 +193,7 @@ Every push and pull request to `main` runs GitHub Actions on `windows-latest` (s
 
 - Installs Starship, eza, and Clink via winget, Terminal-Icons 0.11.0 from the PowerShell Gallery, and the IoskeleyMono Nerd Font from its latest GitHub release.
 - Runs `build.ps1 -PackOnly`, then `dotnet test TerminalBeautifier.sln`, then the full `build.ps1` publish.
-- Uploads `dist\TerminalBeautifier.exe` as a workflow artifact (kept 7 days).
+- Uploads `dist\TerminalBeautifier.exe` and `dist\TerminalBeautifier-v*-windows-x64-portable.zip` as workflow artifacts (kept 7 days).
 
 Two CI-only notes: the Clink scripts in `assets/clink-scripts/` are vendored so a fresh clone can build, and the `custom-default.toml` preset in CI comes from a minimal placeholder `starship.toml` — release builds from the maintainer's PC still use the real `starship.toml`. Check the run status on the [Actions tab](https://github.com/aozora-kenzu/Terminal-Beautifier/actions).
 

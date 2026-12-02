@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `build.ps1` now records the exact versions of the tools used by each
+  build (Starship, eza, Clink, Terminal-Icons, IoskeleyMono Nerd Font and
+  UI fonts, .NET SDK/runtime) in `licenses/TOOL-VERSIONS.txt`, which ships
+  inside `payload.zip` (`licenses/`) and the portable release zip
+  (`licenses/`); its contents are meant to be copied into the GitHub
+  release notes of each release. A version that cannot be determined is
+  recorded as `unknown` with a build warning and never fails the build.
+  Font versions are recorded as `unknown` with file names and sources,
+  because no reliable version is stored in the TTF metadata.
 - `.gitattributes`: normalizes line endings (`* text=auto`) so the
   "LF will be replaced by CRLF" warning no longer appears when staging files
   on Windows; image, font, archive and binary files are marked `binary`.
