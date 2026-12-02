@@ -27,7 +27,7 @@ A fast, offline-ready, portable Windows desktop utility for transforming standar
 Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) page:
 
 - **Standalone Portable `.exe`**: [TerminalBeautifier.exe](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest/download/TerminalBeautifier.exe) — single-file self-contained executable with embedded tools & fonts, no installation required.
-- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.1-windows-x64-portable.zip` from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`, `TOOL-VERSIONS.txt`). The zip is created by `build.ps1` after publishing.
+- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.2-windows-x64-portable.zip` from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`, `TOOL-VERSIONS.txt`). The zip is created by `build.ps1` after publishing.
 
 ---
 

@@ -14,9 +14,9 @@
     <Company>AKZ Team</Company>
     <Copyright>Copyright © 2026 AKZ Team</Copyright>
     <Description>Portable 1-Click Windows Terminal Beautifier (Standard User · Zero UAC)</Description>
-    <Version>1.0.1</Version>
-    <FileVersion>1.0.1.0</FileVersion>
-    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <Version>1.0.2</Version>
+    <FileVersion>1.0.2.0</FileVersion>
+    <AssemblyVersion>1.0.2.0</AssemblyVersion>
   </PropertyGroup>
 
   <ItemGroup>
