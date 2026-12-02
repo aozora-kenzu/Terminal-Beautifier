@@ -21,14 +21,14 @@ public sealed class FailureCaseTests
     [Fact]
     public void MergeSettingsJsonRejectsMalformedJson()
     {
-        Assert.Throws<JsonException>(() =>
+        Assert.ThrowsAny<JsonException>(() =>
             WindowsTerminalConfigurator.MergeSettingsJson("{ not valid json", setPowerShell7AsDefault: true));
     }
 
     [Fact]
     public void MergeSettingsJsonRejectsTruncatedJson()
     {
-        Assert.Throws<JsonException>(() =>
+        Assert.ThrowsAny<JsonException>(() =>
             WindowsTerminalConfigurator.MergeSettingsJson("{\"profiles\": {", setPowerShell7AsDefault: false));
     }
 
@@ -128,7 +128,7 @@ public sealed class FailureCaseTests
     [Fact]
     public void ParseLatestReleaseJsonRejectsMalformedJson()
     {
-        Assert.Throws<JsonException>(() =>
+        Assert.ThrowsAny<JsonException>(() =>
             UpdateService.ParseLatestReleaseJson("{ not json", "1.0.1"));
     }
 
