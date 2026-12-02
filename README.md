@@ -111,6 +111,7 @@ TerminalBeautifier separates **portable user data** (stored next to the executab
 
 - **Windows 10 / 11 (x64)**
 - **.NET 10 SDK** (for building from source) — <https://dotnet.microsoft.com/>
+- **Build tools** (for `build.ps1` — they are bundled into `payload.zip`, not downloaded by the script): [Starship](https://starship.rs/), [eza](https://eza.rocks/), [Clink](https://chrisant996.github.io/clink/), the [Terminal-Icons](https://github.com/devblackops/Terminal-Icons) PowerShell module, and the IoskeleyMono / IoskeleyMono Nerd Font files. The script finds them automatically via `PATH`, Program Files, WinGet packages, PowerShell module folders, and `C:\Windows\Fonts` — see [Build inputs](#build-inputs) if they live somewhere else.
 
 ### Running Tests
 
@@ -127,6 +128,42 @@ dotnet test TerminalBeautifier.sln
 ```powershell
 pwsh -NoProfile -File build.ps1
 ```
+
+#### Build inputs
+
+`build.ps1` does not hardcode one PC's paths. Every tool location can be overridden, in this priority order: script parameter, then environment variable, then auto-discovery.
+
+| Input | Parameter | Environment variable |
+| :--- | :--- | :--- |
+| `starship.exe` | `-StarshipPath` | `TERMINALBEAUTIFIER_STARSHIP` |
+| `eza.exe` | `-EzaPath` | `TERMINALBEAUTIFIER_EZA` |
+| Clink folder | `-ClinkDir` | `TERMINALBEAUTIFIER_CLINK_DIR` |
+| Clink scripts folder (`starship.lua`, `eza.lua`) | `-ClinkScriptsDir` | `TERMINALBEAUTIFIER_CLINK_SCRIPTS` |
+| UI font folder (IoskeleyMono) | `-UiFontsDir` | `TERMINALBEAUTIFIER_UI_FONTS` |
+| Nerd Font folder | `-NerdFontsDir` | `TERMINALBEAUTIFIER_NERD_FONTS` |
+| Terminal-Icons module folder | `-TerminalIconsDir` | `TERMINALBEAUTIFIER_TERMINAL_ICONS` |
+| Custom `starship.toml` | `-CustomStarshipToml` | `TERMINALBEAUTIFIER_STARSHIP_TOML` |
+
+Examples:
+
+```powershell
+# Only pack the payload, without publishing the .exe
+pwsh -NoProfile -File build.ps1 -PackOnly
+
+# Point at tools in a custom location
+pwsh -NoProfile -File build.ps1 -StarshipPath "C:\Tools\starship.exe" -EzaPath "C:\Tools\eza.exe"
+
+# Same via environment variables
+$env:TERMINALBEAUTIFIER_STARSHIP = "C:\Tools\starship.exe"
+pwsh -NoProfile -File build.ps1
+```
+
+Notes:
+
+- Terminal-Icons is auto-detected by **latest installed version** — no version is hardcoded.
+- The custom `starship.toml` is **optional**. If it is not found, `custom-default.toml` is skipped with a warning and the build continues with the 6 official Starship presets. Pass `-RequireCustomPreset` to fail the build instead when it is missing.
+- If a tool cannot be found, the script lists every location it tried and how to override it, instead of failing on a single hardcoded path.
+- The script never downloads tools from the internet. Install the tools above first, or point the script at them.
 
 The single-file standalone executable is output to:
 
