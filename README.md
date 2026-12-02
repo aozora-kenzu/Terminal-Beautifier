@@ -1,0 +1,183 @@
+<div align="center">
+
+<img src="src/TerminalBeautifier/Assets/icon.png" alt="TerminalBeautifier Icon" width="88" height="88" />
+
+# TerminalBeautifier
+
+**Portable 1-Click Windows Terminal, PowerShell & CMD Beautifier**
+
+A fast, offline-ready, portable Windows desktop utility for transforming standard **Windows Terminal**, **PowerShell 5**, **PowerShell 7**, and **Command Prompt (CMD)** into a cohesive modern developer setup in one click — wrapped in a **Zed.dev One Dark / One Light** frameless interface built with **.NET 10** and **WPF** using the embedded **Ioskeley Mono** typeface.
+
+[![Latest Release](https://img.shields.io/github/v/release/aozora-kenzu/Terminal-Beautifier?style=flat-square&color=98C379&label=Release)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/aozora-kenzu/Terminal-Beautifier/total?style=flat-square&color=61AFEF&logo=github&label=Downloads)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=flat-square)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest)
+[![.NET 10 WPF](https://img.shields.io/badge/.NET%2010-WPF%20Single--File-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![Zero UAC](https://img.shields.io/badge/Privileges-Standard%20User%20%C2%B7%20Zero%20UAC-37E57B?style=flat-square)](https://github.com/aozora-kenzu/Terminal-Beautifier)
+[![License: MIT](https://img.shields.io/badge/License-MIT-61AFEF?style=flat-square)](LICENSE)
+
+[**Download Portable `.exe` (Latest Release)**](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest)
+
+</div>
+
+---
+
+## Download
+
+Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) page:
+
+- **Standalone Portable `.exe`**: [TerminalBeautifier.exe](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest/download/TerminalBeautifier.exe) — single-file self-contained executable with embedded tools & fonts, no installation required.
+- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.1-windows-x64-portable.zip` from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, and `LICENSE`.
+
+---
+
+## Features
+
+- **1-Click Offline All-in-One Setup (Zero Admin Required)**: Bundles `starship.exe`, `eza.exe`, portable **Clink**, **Terminal-Icons**, **IoskeleyMono Nerd Font** (4 core weights), and 7 Starship presets directly inside the executable — works out of the box without Administrator privileges or internet access.
+- **7 Built-in Starship Presets + Live Dimidium Preview**: Choose from **My Setup (Default)**, **Tokyo Night**, **Catppuccin Powerline**, **Gruvbox Rainbow**, **Pastel Powerline**, **Jetpack**, and **Pure (Minimal)** with a real-time colored terminal preview card before applying.
+- **GitHub / Gist / Local `.toml` Custom Preset Import**: Paste any `github.com/.../blob/...`, `gist.github.com/...`, `raw.githubusercontent.com`, or local `.toml` file path inside the in-window **Import** overlay. Automatically converts GitHub blob URLs to raw links, rejects HTML error pages, validates TOML syntax via `starship.exe print-config`, saves presets under `data\custom-presets\`, and renders live **ANSI** (16-color, 256-color, and 24-bit TrueColor) previews.
+- **Zed.dev One Dark & One Light Frameless UI**: Custom borderless window with Windows 11 rounded corners, proper taskbar-aware maximize bounds (`WM_GETMINMAXINFO`), ultra-thin 5px theme-synced scrollbars, embedded **Ioskeley Mono** UI font, and an icon-only titlebar toggle between **One Dark** and **One Light** persisted to `data\app-settings.json`.
+- **Zero Native Pop-Ups or System Modals**: Every confirmation, custom preset import, status toast, and **About** screen renders cleanly inside the application window with `Esc` dismissal — no OS `MessageBox` popups.
+- **Safe Non-Destructive Merging (OneDrive & Comment Aware)**:
+  - Resolves PowerShell `Documents` dynamically via `SpecialFolder.MyDocuments` (works seamlessly with OneDrive Known Folder Move).
+  - Patches `Microsoft.PowerShell_profile.ps1` using idempotent `# >>> TerminalBeautifier` markers so existing lines (like Chocolatey completion) are never overwritten.
+  - Parses Windows Terminal `settings.json` with comments and trailing commas preserved, keeps existing `font.size` and custom profiles intact, and injects the **Dimidium** color scheme fallback automatically.
+- **Portable Per-PC Backup & 1-Click Restore**: Stores initial snapshots per machine name in `data\backup\<MachineName>\initial\` right beside `TerminalBeautifier.exe` — carry one USB stick across multiple PCs without overwriting another machine's backup, and revert everything cleanly with **Restore**.
+- **Optional `winget` Installers**: Detects missing **PowerShell 7** (`Microsoft.PowerShell`) or **Windows Terminal** (`Microsoft.WindowsTerminal`) on clean PCs and offers optional checkboxes to install them via `winget`.
+- **About Screen & Portable Auto-Updater**: Checks GitHub Releases silently on startup, displays a titlebar update pill when a newer release exists, and supports **Check App Update** + **Update & Restart** (PE-verified download and self-replacing `.cmd` updater).
+
+---
+
+## Screenshots
+
+### Main Workspace (Zed.dev One Dark)
+![TerminalBeautifier One Dark](screenshots/main-one-dark.png)
+
+### Theme Toggle (Zed.dev One Light)
+![TerminalBeautifier One Light](screenshots/main-one-light.png)
+
+### Custom Preset Import (GitHub / Gist / Local `.toml`)
+![TerminalBeautifier Import Preset](screenshots/import-preset.png)
+
+### About & Portable Auto-Updater
+![TerminalBeautifier About](screenshots/about.png)
+
+---
+
+## What Gets Configured
+
+| Component | PowerShell 5 | PowerShell 7 | Command Prompt (CMD) | Windows Terminal |
+| :--- | :---: | :---: | :---: | :---: |
+| **Prompt (`Starship`)** | Yes | Yes | Yes (via Clink) | — |
+| **Modern `ls` / `ll` (`eza --icons`)** | Yes | Yes | Yes (via Clink) | — |
+| **Directory Icons (`Terminal-Icons`)** | Yes | Yes | — | — |
+| **Shell Enhancer (`Clink`)** | — | — | Yes (`HKCU` AutoRun) | — |
+| **Font (`IoskeleyMono Nerd Font`)** | Inherited | Inherited | Inherited | Yes (`profiles.defaults`) |
+| **Color Scheme (`Dimidium`)** | Inherited | Inherited | Inherited | Yes (`profiles.defaults` + `schemes`) |
+
+---
+
+## Portable Data Layout
+
+TerminalBeautifier separates **portable user data** (stored next to the executable) from **local Windows shell binaries** (kept in `%LOCALAPPDATA%` so your terminals never break if you unplug a USB drive):
+
+```text
+<AppFolder>\
+├── TerminalBeautifier.exe              # Single-file portable application
+└── data\                               # Portable data (stays with the .exe)
+    ├── app-settings.json               # UI theme preference (One Dark / One Light)
+    ├── custom-presets\                 # Imported GitHub / local .toml presets + index.json
+    └── backup\<MachineName>\initial\   # Per-PC backup snapshot + manifest.json
+
+%LOCALAPPDATA%\TerminalBeautifier\      # Local Windows runtime binaries
+├── bin\                                # starship.exe & eza.exe (added to HKCU PATH)
+├── clink-bin\                          # Portable Clink binaries (referenced by CMD AutoRun)
+└── cache\                              # Cached starship.exe for TOML validation & ANSI preview
+```
+
+---
+
+## Tech Stack
+
+- **Runtime:** [.NET 10](https://dotnet.microsoft.com/) (`net10.0-windows`, self-contained single-file `win-x64`)
+- **UI Framework:** WPF (`UseWPF`, custom `WindowChrome` frameless shell, embedded `Ioskeley Mono`)
+- **Bundled CLI & Enhancements:** [Starship](https://starship.rs/), [eza](https://eza.rocks/), [Clink](https://chrisant996.github.io/clink/), [Terminal-Icons](https://github.com/devblackops/Terminal-Icons), [IoskeleyMono Nerd Font](https://github.com/ahmadkhalid/IoskeleyMono)
+- **Testing:** xUnit (`TerminalBeautifier.Tests`) + headless `--self-test` sandbox mode
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- **Windows 10 / 11 (x64)**
+- **.NET 10 SDK** (for building from source) — <https://dotnet.microsoft.com/>
+
+### Running Tests
+
+```powershell
+# Pack embedded payload assets first if not yet generated
+pwsh -NoProfile -File build.ps1 -PackOnly
+
+# Run unit & integration tests
+dotnet test TerminalBeautifier.sln
+```
+
+### Building the Portable `.exe`
+
+```powershell
+pwsh -NoProfile -File build.ps1
+```
+
+The single-file standalone executable is output to:
+
+```text
+dist\TerminalBeautifier.exe
+```
+
+You can also run headless sandbox verification directly on the compiled binary:
+
+```powershell
+.\dist\TerminalBeautifier.exe --self-test
+```
+
+---
+
+## Project Structure
+
+```text
+Terminal-Beautifier/
+├── build.ps1                           # Stages payload.zip and publishes single-file .exe
+├── TerminalBeautifier.sln              # Visual Studio / dotnet solution
+├── LICENSE                             # MIT License
+├── README.md                           # Project documentation
+├── scripts/
+│   └── generate-icon.ps1               # Vector generator for app.ico & icon.png
+├── screenshots/                        # Application showcase screenshots
+├── src/TerminalBeautifier/
+│   ├── App.xaml / App.xaml.cs          # Theme switching, --self-test & --capture-screenshots
+│   ├── MainWindow.xaml / .cs           # Frameless Zed UI, inline overlays & auto-update
+│   ├── SelfTestRunner.cs               # Headless isolated sandbox pipeline verifier
+│   ├── Assets/                         # app.ico, icon.png, embedded Ioskeley Mono fonts
+│   ├── Models/                         # Preset catalog, options, status & backup manifest
+│   ├── Native/                         # Win32 DWM, GDI font & WM_GETMINMAXINFO interop
+│   ├── Services/                       # Orchestrator, backup/restore, ANSI parser & updater
+│   └── Themes/                         # OneDark.xaml & OneLight.xaml resource dictionaries
+└── tests/TerminalBeautifier.Tests/
+    └── BeautifierTests.cs              # xUnit suite (payload, JSON merge, OneDrive, updater)
+```
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](./LICENSE) file for details.
+
+---
+
+## Contact & Support
+
+- **Developer**: AKZ Team
+- **Email**: `aozora@botsec.dev`
+- **Website**: https://botsec.dev
+- **Telegram**: https://t.me/AozoraKZ
+- **Releases & Updates**: https://github.com/aozora-kenzu/Terminal-Beautifier/releases

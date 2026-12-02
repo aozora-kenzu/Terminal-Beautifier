@@ -1,0 +1,77 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="BgSurfaceBrush" Color="#242933" />
+    <SolidColorBrush x:Key="BgSubtleBrush" Color="#2C323E" />
+
+    <SolidColorBrush x:Key="CardItemBgBrush" Color="#20242D" />
+    <SolidColorBrush x:Key="CardItemHoverBgBrush" Color="#282E3A" />
+    <SolidColorBrush x:Key="CardItemSelectedBgBrush" Color="#233046" />
+
+    <SolidColorBrush x:Key="BorderHairlineBrush" Color="#343B48" />
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#454E60" />
+    <SolidColorBrush x:Key="CardItemHoverBorderBrush" Color="#4B5D7A" />
+
+    <SolidColorBrush x:Key="ZedBlueBrush" Color="#3B82F6" />
+    <SolidColorBrush x:Key="ZedBlueAccentTextBrush" Color="#60A5FA" />
+    <SolidColorBrush x:Key="ZedBlueSoftBrush" Color="#233046" />
+    <SolidColorBrush x:Key="ZedBlueBorderBrush" Color="#3B629C" />
+
+    <SolidColorBrush x:Key="InkPrimaryBrush" Color="#DCE0E5" />
+    <SolidColorBrush x:Key="InkSecondaryBrush" Color="#ABB2BF" />
+    <SolidColorBrush x:Key="InkMutedBrush" Color="#7D8594" />
+
+    <SolidColorBrush x:Key="CheckBoxBgBrush" Color="#1A1E26" />
+    <SolidColorBrush x:Key="CheckBoxBorderBrush" Color="#4B5567" />
+
+    <SolidColorBrush x:Key="TitleBarHoverBrush" Color="#323846" />
+    <SolidColorBrush x:Key="ProgressTrackBrush" Color="#303744" />
+
+    <SolidColorBrush x:Key="LogBgBrush" Color="#171A21" />
+    <SolidColorBrush x:Key="LogFgBrush" Color="#DCE0E5" />
+
+    <SolidColorBrush x:Key="RestoreBgBrush" Color="#352024" />
+    <SolidColorBrush x:Key="RestoreBorderBrush" Color="#6E363D" />
+    <SolidColorBrush x:Key="RestoreFgBrush" Color="#E06C75" />
+
+    <SolidColorBrush x:Key="CrosshairBrush" Color="#4B5567" />
+
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#3B4354" />
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#556178" />
+
+    <SolidColorBrush x:Key="OverlayScrimBrush" Color="#B00B0F17" />
+    <SolidColorBrush x:Key="LinkBrush" Color="#60A5FA" />
+    <SolidColorBrush x:Key="VersionPillBgBrush" Color="#1A2E25" />
+    <SolidColorBrush x:Key="VersionPillBorderBrush" Color="#2B5B44" />
+    <SolidColorBrush x:Key="VersionPillFgBrush" Color="#4ADE80" />
+    <SolidColorBrush x:Key="ToastErrorBgBrush" Color="#352024" />
+    <SolidColorBrush x:Key="ToastErrorBorderBrush" Color="#7F3940" />
+    <SolidColorBrush x:Key="ToastSuccessBgBrush" Color="#1A2E25" />
+    <SolidColorBrush x:Key="ToastSuccessBorderBrush" Color="#2B5B44" />
+
+    <DrawingBrush x:Key="BlueprintGridBrush"
+                  TileMode="Tile"
+                  Viewport="0,0,28,28"
+                  ViewportUnits="Absolute">
+        <DrawingBrush.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#1E222A">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,28,28" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#262B36" Thickness="1" />
+                    </GeometryDrawing.Pen>
+                    <GeometryDrawing.Geometry>
+                        <GeometryGroup>
+                            <LineGeometry StartPoint="0,0" EndPoint="28,0" />
+                            <LineGeometry StartPoint="0,0" EndPoint="0,28" />
+                        </GeometryGroup>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+</ResourceDictionary>

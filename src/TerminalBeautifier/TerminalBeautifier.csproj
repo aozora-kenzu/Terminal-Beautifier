@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>TerminalBeautifier</AssemblyName>
+    <RootNamespace>TerminalBeautifier</RootNamespace>
+    <ApplicationTitle>TerminalBeautifier</ApplicationTitle>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Product>TerminalBeautifier</Product>
+    <Company>AKZ Team</Company>
+    <Copyright>Copyright © 2026 AKZ Team</Copyright>
+    <Description>Portable 1-Click Windows Terminal Beautifier (Standard User · Zero UAC)</Description>
+    <Version>1.0.1</Version>
+    <FileVersion>1.0.1.0</FileVersion>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\payload.zip" LogicalName="TerminalBeautifier.Assets.payload.zip" />
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\Fonts\*.ttf" />
+  </ItemGroup>
+
+</Project>
