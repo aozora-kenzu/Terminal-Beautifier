@@ -1,0 +1,44 @@
+Corresponding Source offer for Clink (GPL-3.0)
+and source repository notice for eza (EUPL-1.2)
+------------------------------------------------
+
+This file ships with TerminalBeautifier together with the full texts of
+the GNU General Public License v3.0 (GPL-3.0.txt) and the European Union
+Public Licence v. 1.2 (EUPL-1.2.txt) in this same licenses/ folder.
+
+Clink (GPL-3.0)
+---------------
+
+TerminalBeautifier distributes Clink binaries (clink.bat, clink_x64.exe,
+clink_dll_x64.dll, clink_x86.exe, clink_dll_x86.dll) inside payload.zip.
+Under GPL-3.0 section 6, the Corresponding Source for the Clink version
+shipped in this release can be obtained from the Clink source repository:
+
+    https://github.com/chrisant996/clink
+
+The exact Clink version shipped in a given release is the version winget
+supplied on the build machine that day; it is recorded in that release's
+notes on GitHub (https://github.com/aozora-kenzu/Terminal-Beautifier/releases).
+If you received this software on physical media, you may also request a
+copy of the Corresponding Source from the distributor (AKZ Team) at the
+contact listed in README.md, for at least three years from the date of
+distribution, at no more than the reasonable cost of physically performing
+the conveyance.
+
+eza (EUPL-1.2)
+--------------
+
+TerminalBeautifier distributes the eza binary (eza.exe) inside payload.zip.
+Under EUPL-1.2 Articles 3 and 5, the Source Code for eza is available from
+its repository:
+
+    https://github.com/eza-community/eza
+
+The exact eza version shipped in a given release is recorded in that
+release's notes on GitHub (see the link above).
+
+Other components
+-----------------
+
+See THIRD-PARTY-NOTICES.md (shipped next to this folder) for the full list
+of bundled components, their licenses, and their source repositories.

@@ -1,11 +1,22 @@
 <#
 .SYNOPSIS
-    Menyiapkan payload offline dan mem-publish TerminalBeautifier.exe portable.
+    Menyiapkan payload offline, mem-publish TerminalBeautifier.exe portable,
+    dan membuat arsip portable (.zip) untuk rilis.
 
 .DESCRIPTION
     Script ini men-stage payload.zip (starship, eza, Clink, Terminal-Icons,
     IoskeleyMono Nerd Font, dan preset Starship) lalu mem-publish single-file
-    .NET 10 WPF ke dist\TerminalBeautifier.exe.
+    .NET 10 WPF ke dist\TerminalBeautifier.exe. Setelah publish, script ini
+    membuat arsip portable dist\TerminalBeautifier-v<versi>-windows-x64-portable.zip
+    yang berisi exe, README.md, LICENSE, THIRD-PARTY-NOTICES.md, dan folder
+    licenses/ (teks GPL-3.0, EUPL-1.2, dan penawaran Corresponding Source).
+
+    File-file lisensi di folder licenses/ ikut masuk ke dalam payload.zip
+    (di bawah licenses/) — jadi teks lisensi selalu menyertai binari Clink
+    (GPL-3.0) dan eza (EUPL-1.2) yang didistribusikan, baik saat payload
+    diekstrak di PC pengguna maupun saat exe diunduh sebagai arsip portable.
+    Kalau ada file lisensi wajib yang hilang, build gagal dengan pesan yang
+    jelas, bukan warning.
 
     Semua lokasi tool bisa di-override, dengan urutan prioritas:
       1. Parameter script (-StarshipPath, -EzaPath, ...)
@@ -96,6 +107,8 @@ $UiFontsDestDir = Join-Path $AssetsDir "Fonts"
 $AppIconPath = Join-Path $AssetsDir "app.ico"
 $PayloadZip = Join-Path $AssetsDir "payload.zip"
 $DistDir = Join-Path $RootDir "dist"
+$LicensesDir = Join-Path $RootDir "licenses"
+$PortableStageDir = Join-Path $RootDir "stage_portable"
 
 # ---------------------------------------------------------------------------
 # Helpers: override, discovery, dan pesan error
@@ -244,6 +257,33 @@ function Find-LatestTerminalIconsDirectory {
         @{ Expression = { try { [version]$_.Name } catch { [version]"0.0.0" } } }, `
         @{ Expression = { $_.Name } }
     return $sorted[0].FullName
+}
+
+# ---------------------------------------------------------------------------
+# File lisensi yang wajib menyertai binari yang didistribusikan.
+# ---------------------------------------------------------------------------
+
+# Teks lisensi lengkap yang harus ikut terkirim bersama Clink (GPL-3.0) dan
+# eza (EUPL-1.2), plus penawaran tertulis Corresponding Source untuk Clink.
+# File-file ini disalin apa adanya dari folder licenses/ di repo — jangan
+# diedit isinya. Hilangnya salah satu file adalah kegagalan build, bukan
+# warning: mengirim binari Clink/eza tanpa teks lisensinya akan melanggar
+# syarat distribusi lisensi tersebut.
+$LicenseTexts = @(
+    @{ Source = (Join-Path $LicensesDir "GPL-3.0.txt"); Name = "GPL-3.0.txt" },
+    @{ Source = (Join-Path $LicensesDir "EUPL-1.2.txt"); Name = "EUPL-1.2.txt" },
+    @{ Source = (Join-Path $LicensesDir "SOURCE-OFFER.txt"); Name = "SOURCE-OFFER.txt" }
+)
+
+function Copy-LicenseTexts {
+    param([string]$DestinationDir)
+    foreach ($file in $LicenseTexts) {
+        if (-not (Test-Path -LiteralPath $file.Source -PathType Leaf)) {
+            throw ("File lisensi wajib tidak ditemukan: $($file.Source)`n" +
+                "Pulihkan folder licenses/ di repo sebelum build.")
+        }
+        Copy-Item $file.Source (Join-Path $DestinationDir $file.Name) -Force
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -538,6 +578,22 @@ try {
         [System.IO.File]::WriteAllText($outPath, $stdout, $Utf8NoBom)
     }
 
+    # 7. licenses — teks lisensi menyertai binari yang didistribusikan.
+    # payload.zip di-embed ke dalam exe dan diekstrak di PC pengguna, jadi
+    # lisensi Clink (GPL-3.0) dan eza (EUPL-1.2) harus ada DI DALAM payload,
+    # bukan hanya di arsip portable. LICENSE proyek dan THIRD-PARTY-NOTICES.md
+    # ikut disalin supaya penerima payload punya daftar lengkapnya.
+    $StageLicenses = Join-Path $StageDir "licenses"
+    New-Item -ItemType Directory -Path $StageLicenses -Force | Out-Null
+    foreach ($doc in @("LICENSE", "THIRD-PARTY-NOTICES.md")) {
+        $src = Join-Path $RootDir $doc
+        if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+            throw "File lisensi wajib tidak ditemukan: $src"
+        }
+        Copy-Item $src (Join-Path $StageLicenses $doc) -Force
+    }
+    Copy-LicenseTexts -DestinationDir $StageLicenses
+
     # Pack into Assets\payload.zip
     New-Item -ItemType Directory -Path $AssetsDir -Force | Out-Null
     if (Test-Path $PayloadZip) {
@@ -590,3 +646,54 @@ if ($LASTEXITCODE -ne 0) {
 $exePath = Join-Path $DistDir "TerminalBeautifier.exe"
 $exeSizeMB = [math]::Round((Get-Item $exePath).Length / 1MB, 2)
 Write-Host "`nBerhasil! Output: $exePath ($exeSizeMB MB)" -ForegroundColor Green
+
+Write-Host "`n=== Membuat arsip portable untuk rilis ===" -ForegroundColor Cyan
+
+# Versi diambil dari <Version> di csproj supaya nama arsip tidak pernah
+# ketinggalan dari versi aplikasi.
+$csprojText = Get-Content -LiteralPath $csproj -Raw
+$versionMatch = [regex]::Match($csprojText, "<Version>([^<]+)</Version>")
+$AppVersion = if ($versionMatch.Success) { $versionMatch.Groups[1].Value.Trim() } else { $null }
+if ([string]::IsNullOrWhiteSpace($AppVersion)) {
+    Write-Warning "Versi <Version> tidak ditemukan di $csproj, memakai 1.0.1 untuk nama arsip."
+    $AppVersion = "1.0.1"
+}
+$PortableZipName = "TerminalBeautifier-v$AppVersion-windows-x64-portable.zip"
+$PortableZip = Join-Path $DistDir $PortableZipName
+
+if (Test-Path $PortableStageDir) {
+    Remove-Item $PortableStageDir -Recurse -Force
+}
+New-Item -ItemType Directory -Path $PortableStageDir -Force | Out-Null
+try {
+    Copy-Item $exePath (Join-Path $PortableStageDir "TerminalBeautifier.exe") -Force
+    foreach ($doc in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.md")) {
+        $src = Join-Path $RootDir $doc
+        if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+            throw "File wajib arsip portable tidak ditemukan: $src"
+        }
+        Copy-Item $src (Join-Path $PortableStageDir $doc) -Force
+    }
+    $PortableLicenses = Join-Path $PortableStageDir "licenses"
+    New-Item -ItemType Directory -Path $PortableLicenses -Force | Out-Null
+    Copy-LicenseTexts -DestinationDir $PortableLicenses
+
+    if (Test-Path $PortableZip) {
+        Remove-Item $PortableZip -Force
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory(
+        $PortableStageDir,
+        $PortableZip,
+        [System.IO.Compression.CompressionLevel]::Optimal,
+        $false
+    )
+
+    $portableSizeMB = [math]::Round((Get-Item $PortableZip).Length / 1MB, 2)
+    Write-Host "Arsip portable berhasil dibuat ($portableSizeMB MB): $PortableZip" -ForegroundColor Green
+}
+finally {
+    if (Test-Path $PortableStageDir) {
+        Remove-Item $PortableStageDir -Recurse -Force
+    }
+}
