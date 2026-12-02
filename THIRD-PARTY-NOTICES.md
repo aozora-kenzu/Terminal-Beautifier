@@ -11,7 +11,11 @@ the application itself. It does **not** list tools that are only used to
 build or test the project (see "Not distributed" below).
 
 Last updated: 2026-12-02, based on TerminalBeautifier `main` at
-`ad9f05c54113e61ac34c91f53f54e38086eb01f8` (v1.0.1, after PR #2).
+`67908cf3958fc70527444f98c18d5531fea88d2c` (v1.0.1, after PR #3).
+`build.ps1` now ships the license texts with every distribution: the full
+GPL-3.0 and EUPL-1.2 texts and the written Corresponding Source offer live
+in `licenses/` in the repo, are copied into `payload.zip` under `licenses/`,
+and are included in the portable release zip under `licenses/`.
 
 ## Summary
 
@@ -75,16 +79,17 @@ and is covered by the same ISC license.
   EUPL text itself does not name a single copyright holder).
 - **Source:** <https://github.com/eza-community/eza>
 - **Homepage:** <https://eza.rocks/>
-- **License text:** Not reproduced here (the EUPL-1.2 is a long text).
-  Full text:
-  <https://github.com/eza-community/eza/blob/main/LICENSE.txt>
-
-  Note: the EUPL-1.2 requires each distributed copy of the work to be
-  accompanied by a copy of the license and for the source code to be
-  available (or a repository where it can be freely obtained to be
-  indicated). This notices file names the license and links to its text
-  and to the upstream repository; the license text itself should also be
-  included in release distributions (see "Known gaps" below).
+- **License text:** The full text ships with this project in
+  [`licenses/EUPL-1.2.txt`](./licenses/EUPL-1.2.txt) — copied verbatim from
+  the EUPL text distributed by eza
+  (<https://github.com/eza-community/eza/blob/main/LICENSE.txt>). The same
+  file is included in `payload.zip` under `licenses/` and in the portable
+  release zip under `licenses/`, so every distributed copy of eza is
+  accompanied by a copy of the license, as the EUPL-1.2 requires. The
+  EUPL-1.2 also requires the source code to be available (or a repository
+  where it can be freely obtained to be indicated); see
+  [`licenses/SOURCE-OFFER.txt`](./licenses/SOURCE-OFFER.txt), which points
+  to the eza source repository.
 
 ## Clink
 
@@ -101,18 +106,25 @@ and is covered by the same ISC license.
   (`chrisant996`). Clink incorporates the GNU Readline library.
 - **Source:** <https://github.com/chrisant996/clink>
 - **Homepage:** <https://chrisant996.github.io/clink/>
-- **License text:** Not reproduced here (the GPL-3.0 is a long text).
-  Full text: <https://github.com/chrisant996/clink/blob/master/LICENSE>
-  (also <https://www.gnu.org/licenses/gpl-3.0.html>)
+- **License text:** The full text ships with this project in
+  [`licenses/GPL-3.0.txt`](./licenses/GPL-3.0.txt) — the canonical GPL-3.0
+  text as distributed by Clink itself
+  (<https://github.com/chrisant996/clink/blob/master/LICENSE>, also
+  <https://www.gnu.org/licenses/gpl-3.0.html>). The same file is included
+  in `payload.zip` under `licenses/` and in the portable release zip under
+  `licenses/`, so every distributed copy of the Clink binaries is
+  accompanied by a copy of the license.
 
-  > **Important — GPL-3.0 distribution obligation.** The GPL-3.0 is a
-  > copyleft license. Distributing Clink's binaries requires, among other
-  > things, that recipients receive (or are offered) the Corresponding
-  > Source and a copy of the GPL-3.0. This notices file alone does **not**
-  > satisfy that obligation: a copy of the GPL-3.0 text and a source offer
-  > (at minimum a link to the Clink source repository for the exact
-  > version shipped) must accompany releases that include Clink. See
-  > "Known gaps" below.
+  > **GPL-3.0 distribution obligation.** The GPL-3.0 is a copyleft
+  > license. Distributing Clink's binaries requires, among other things,
+  > that recipients receive (or are offered) the Corresponding Source and
+  > a copy of the GPL-3.0. Since this change, `build.ps1` ships both with
+  > every distribution: the GPL-3.0 text (`licenses/GPL-3.0.txt`) and a
+  > written source offer (`licenses/SOURCE-OFFER.txt`) pointing at the
+  > Clink source repository. What still depends on the maintainer is
+  > recording the exact Clink version in each release's notes (see
+  > "Known gaps" below) — the offer points at the repository, and the
+  > release notes must say which version was shipped.
 
 ## Terminal-Icons
 
@@ -267,28 +279,40 @@ covered by the notices above:
 
 ## Known gaps (for the maintainer)
 
-These are not legal advice, but things to fix before or alongside the
-release that first ships this file:
+These are not legal advice, but things that are still open.
 
-1. **Clink (GPL-3.0) source offer.** A copy of the GPL-3.0 text and a
-   way for recipients to obtain the Corresponding Source for the exact
-   Clink version shipped must accompany releases. At minimum, record the
-   Clink version in each release's notes and link the Clink source
-   repository; ideally include a copy of the GPL-3.0 text in the release
-   archive.
-2. **EUPL-1.2 (eza) license text.** The same applies to eza: include a
-   copy of the EUPL-1.2 text (or a file pointing to it) in release
-   distributions.
-3. **This file is not yet in the release archive.** The portable `.zip`
-   currently ships `TerminalBeautifier.exe`, `README.md`, and `LICENSE`
-   only. Add `THIRD-PARTY-NOTICES.md` to the release archive (and
-   consider surfacing it from the app's About screen), otherwise the
-   notices do not actually reach the people who receive the binaries.
+### Closed by this change
+
+1. **Clink (GPL-3.0) license text and source offer — closed.** `build.ps1`
+   now copies the full GPL-3.0 text (`licenses/GPL-3.0.txt`) and a written
+   Corresponding Source offer (`licenses/SOURCE-OFFER.txt`) into
+   `payload.zip` (`licenses/`) and into the portable release zip
+   (`licenses/`). The offer points at the Clink source repository.
+2. **EUPL-1.2 (eza) license text — closed.** The full EUPL-1.2 text
+   (`licenses/EUPL-1.2.txt`) ships the same way, and the source repository
+   is named in `licenses/SOURCE-OFFER.txt`.
+3. **Notices in the release archive — closed.** `build.ps1` now creates the
+   portable release zip itself
+   (`dist/TerminalBeautifier-v<version>-windows-x64-portable.zip`) with
+   `THIRD-PARTY-NOTICES.md`, `LICENSE`, `README.md`, and the `licenses/`
+   folder — so the notices reach the people who receive the binaries, and
+   the zip is no longer assembled by hand.
+
+### Still open
+
 4. **Unpinned versions.** Starship, eza, Clink, the IoskeleyMono Nerd
    Font, and the .NET runtime are all "latest at build time". Pin or at
-   least record the exact versions in each release so the notices stay
-   accurate; the IoskeleyMono UI fonts committed in the repo have no
-   recorded version at all.
+   least record the exact versions in each release so the notices — and
+   the Corresponding Source offer, which depends on knowing which Clink
+   version was shipped — stay accurate; the IoskeleyMono UI fonts
+   committed in the repo have no recorded version at all.
+5. **Nerd Font glyph set unverified.** The exact set of icon glyphs (and
+   their individual licenses) in the specific IoskeleyMono Nerd Font build
+   shipped by this project has not been verified from the font files
+   themselves; the Nerd Fonts `license-audit.md` is the authoritative
+   breakdown.
+6. **About screen (optional).** The notices are not yet surfaced from the
+   app's About screen; consider linking `THIRD-PARTY-NOTICES.md` there.
 
 ---
 

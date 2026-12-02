@@ -27,7 +27,7 @@ A fast, offline-ready, portable Windows desktop utility for transforming standar
 Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) page:
 
 - **Standalone Portable `.exe`**: [TerminalBeautifier.exe](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest/download/TerminalBeautifier.exe) — single-file self-contained executable with embedded tools & fonts, no installation required.
-- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.1-windows-x64-portable.zip` from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, and `LICENSE`.
+- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.1-windows-x64-portable.zip` from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`). The zip is created by `build.ps1` after publishing.
 
 ---
 
@@ -166,11 +166,18 @@ Notes:
 - The Clink scripts (`starship.lua`, `eza.lua`) are vendored in `assets/clink-scripts/` and used by default, so a fresh clone can build without a local `%LOCALAPPDATA%\clink` profile. Override with `-ClinkScriptsDir` if yours differ.
 - If a tool cannot be found, the script lists every location it tried and how to override it, instead of failing on a single hardcoded path.
 - The script never downloads tools from the internet. Install the tools above first, or point the script at them.
+- License files travel with the binaries: `payload.zip` contains a `licenses/` folder (`LICENSE`, `THIRD-PARTY-NOTICES.md`, `GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`), and the portable zip contains the same files. If any of them is missing from the repo, the build fails instead of silently shipping binaries without their license texts.
 
 The single-file standalone executable is output to:
 
 ```text
 dist\TerminalBeautifier.exe
+```
+
+The portable release archive is output to:
+
+```text
+dist\TerminalBeautifier-v<version>-windows-x64-portable.zip
 ```
 
 You can also run headless sandbox verification directly on the compiled binary:
@@ -197,7 +204,9 @@ Two CI-only notes: the Clink scripts in `assets/clink-scripts/` are vendored so 
 Terminal-Beautifier/
 ├── .github/workflows/                  # CI (build + test on windows-latest)
 ├── assets/clink-scripts/               # Vendored starship.lua & eza.lua for Clink/CMD
-├── build.ps1                           # Stages payload.zip and publishes single-file .exe
+├── build.ps1                           # Stages payload.zip, publishes single-file .exe, creates portable .zip
+├── licenses/                           # Full GPL-3.0 + EUPL-1.2 texts and the Corresponding Source offer
+├── THIRD-PARTY-NOTICES.md              # Licenses of the bundled tools, fonts, and color scheme
 ├── TerminalBeautifier.sln              # Visual Studio / dotnet solution
 ├── LICENSE                             # MIT License
 ├── README.md                           # Project documentation
