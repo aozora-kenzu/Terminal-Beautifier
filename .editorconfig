@@ -1,0 +1,30 @@
+root = true
+
+# Shared formatting baseline: whitespace, encoding and newlines only.
+# No C# code-style rules are enforced here on purpose, so no new IDE
+# warnings appear in the existing files.
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{cs,csx}]
+indent_size = 4
+
+[*.{json,yml,yaml}]
+indent_size = 2
+
+[*.ps1]
+indent_size = 4
+
+[*.sln]
+indent_size = 2
+
+# Trailing whitespace is meaningful in Markdown (hard line break),
+# so keep it there.
+[*.md]
+trim_trailing_whitespace = false

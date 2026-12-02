@@ -1,0 +1,17 @@
+# Line-ending normalization
+#
+# `* text=auto` makes Git store LF in the repository and convert to the
+# platform-native ending on checkout. This removes the
+# "LF will be replaced by CRLF" warning seen when staging files on Windows.
+# No per-file `eol=` is forced: the current tree mixes endings, and forcing
+# one would rewrite every line of every touched file.
+* text=auto
+
+# Binary assets: never normalize line endings or diff them as text.
+*.png binary
+*.ico binary
+*.zip binary
+*.ttf binary
+*.exe binary
+*.dll binary
+*.pdb binary
