@@ -7,8 +7,9 @@
 #      test PayloadContainsAllExpectedAssets membaca payload.zip yang
 #      di-embed sebagai resource).
 #   3. dotnet test TerminalBeautifier.sln (14 test).
-#   4. build.ps1 penuh      -> dist/TerminalBeautifier.exe, di-upload sebagai
-#      artifact (retensi 7 hari).
+#   4. build.ps1 penuh      -> dist/TerminalBeautifier.exe dan
+#      dist/TerminalBeautifier-v<version>-windows-x64-portable.zip,
+#      keduanya di-upload sebagai artifact (retensi 7 hari).
 #
 # Dua catatan khusus CI (lihat juga README > Continuous Integration):
 # - Skrip Clink (starship.lua, eza.lua) di-vendor di assets/clink-scripts/,
@@ -143,4 +144,11 @@ jobs:
         with:
           name: TerminalBeautifier-windows-x64
           path: dist/TerminalBeautifier.exe
+          retention-days: 7
+
+      - name: Upload portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: TerminalBeautifier-windows-x64-portable
+          path: dist/TerminalBeautifier-v*-windows-x64-portable.zip
           retention-days: 7
