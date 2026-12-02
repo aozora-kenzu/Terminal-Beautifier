@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to TerminalBeautifier will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `.gitattributes`: normalizes line endings (`* text=auto`) so the
+  "LF will be replaced by CRLF" warning no longer appears when staging files
+  on Windows; image, font, archive and binary files are marked `binary`.
+- `CHANGELOG.md`: this file.
+- `global.json`: pins the .NET SDK to the 10.0 feature band
+  (`10.0.100`, `rollForward: latestFeature`) so local builds and CI use a
+  consistent SDK without requiring one exact patch version.
+- `.editorconfig`: shared formatting baseline (UTF-8, LF line endings, final
+  newline, trimmed trailing whitespace, 4-space indent for C# and PowerShell).
+- Failure-case unit tests (`tests/TerminalBeautifier.Tests/FailureCaseTests.cs`)
+  covering malformed Windows Terminal `settings.json`, wrongly typed settings
+  sections, empty/invalid preset URLs, malformed update-check responses,
+  releases without an `.exe` asset, partial/non-numeric version strings,
+  empty PowerShell profiles, and malformed ANSI prompt output.
+
+## [1.0.1] - 2026-12-02
+
+First public release: a portable 1-click beautifier for Windows Terminal,
+PowerShell 5, PowerShell 7, and Command Prompt (CMD) — no admin rights
+required.
+
+### Added
+
+- One-click setup bundling Starship, eza, portable Clink, Terminal-Icons
+  0.11.0, and IoskeleyMono Nerd Font; 7 built-in Starship presets
+  (My Setup, Tokyo Night, Catppuccin Powerline, Gruvbox Rainbow,
+  Pastel Powerline, Jetpack, Pure) with a live Dimidium preview.
+- Custom preset import from GitHub blob URLs, Gists, raw URLs, and local
+  `.toml` files, with TOML validation via `starship print-config` and live
+  ANSI previews.
+- Zed One Dark / One Light frameless WPF interface with an embedded
+  Ioskeley Mono typeface.
+- Safe, non-destructive merging of PowerShell profiles (idempotent
+  `# >>> TerminalBeautifier` markers, OneDrive-aware) and Windows Terminal
+  `settings.json` (comments and trailing commas preserved, Dimidium scheme
+  injected).
+- Portable per-PC backup and one-click restore; optional `winget` installers
+  for PowerShell 7 and Windows Terminal; About screen and portable
+  auto-updater.
+
+### Changed
+
+- `build.ps1` is portable: tool paths are parameters with environment-variable
+  overrides and auto-discovery instead of hardcoded paths from one PC.
+- GitHub Actions CI builds and tests the app on Windows.
+- `THIRD-PARTY-NOTICES.md` documents every bundled component's license.
+- Releases ship the GPL-3.0 and EUPL-1.2 license texts plus a Corresponding
+  Source offer (`licenses/`), and `build.ps1` now creates the portable
+  `TerminalBeautifier-v<version>-windows-x64-portable.zip` after publishing.
+- `MainWindow` was split from one 1,030-line XAML / 988-line code-behind file
+  into 9 `UserControl`s sharing one `MainWindowContext`; behavior is
+  unchanged.
