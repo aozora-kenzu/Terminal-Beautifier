@@ -223,6 +223,8 @@ Terminal-Beautifier/
 
 This project is licensed under the **MIT License** — see the [LICENSE](./LICENSE) file for details.
 
+This project bundles third-party software, fonts, and a color scheme — see [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for the full list, including Starship (ISC), eza (EUPL-1.2), Clink (GPL-3.0), Terminal-Icons (MIT), IoskeleyMono (SIL OFL 1.1), Dimidium (zlib), and the .NET 10 runtime (MIT).
+
 ---
 
 ## Contact & Support
