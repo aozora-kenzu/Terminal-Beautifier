@@ -8,13 +8,9 @@
 
 A fast, offline-ready, portable Windows desktop utility for transforming standard **Windows Terminal**, **PowerShell 5**, **PowerShell 7**, and **Command Prompt (CMD)** into a cohesive modern developer setup in one click — wrapped in a **Zed.dev One Dark / One Light** frameless interface built with **.NET 10** and **WPF** using the embedded **Ioskeley Mono** typeface.
 
-[![Latest Release](https://img.shields.io/github/v/release/aozora-kenzu/Terminal-Beautifier?style=flat-square&color=98C379&label=Release)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest)
-[![CI](https://github.com/aozora-kenzu/Terminal-Beautifier/actions/workflows/ci.yml/badge.svg)](https://github.com/aozora-kenzu/Terminal-Beautifier/actions/workflows/ci.yml)
-[![Downloads](https://img.shields.io/github/downloads/aozora-kenzu/Terminal-Beautifier/total?style=flat-square&color=61AFEF&logo=github&label=Downloads)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=flat-square)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest)
-[![.NET 10 WPF](https://img.shields.io/badge/.NET%2010-WPF%20Single--File-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![Zero UAC](https://img.shields.io/badge/Privileges-Standard%20User%20%C2%B7%20Zero%20UAC-37E57B?style=flat-square)](https://github.com/aozora-kenzu/Terminal-Beautifier)
-[![License: MIT](https://img.shields.io/badge/License-MIT-61AFEF?style=flat-square)](LICENSE)
+[![CI](https://badges.botsec.dev/github/actions/workflow/status/aozora-kenzu/Terminal-Beautifier/ci.yml?logo=githubactions&logoColor=white)](https://github.com/aozora-kenzu/Terminal-Beautifier/actions/workflows/ci.yml) [![Release](https://badges.botsec.dev/github/v/release/aozora-kenzu/Terminal-Beautifier?logo=github&logoColor=white)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases) [![Last commit](https://badges.botsec.dev/github/last-commit/aozora-kenzu/Terminal-Beautifier?logo=github&logoColor=white)](https://github.com/aozora-kenzu/Terminal-Beautifier/commits/main)
+[![License](https://badges.botsec.dev/github/license/aozora-kenzu/Terminal-Beautifier?logo=github&logoColor=white)](LICENSE) [![Total downloads](https://badges.botsec.dev/github/downloads/aozora-kenzu/Terminal-Beautifier/total?logo=github&logoColor=white)](https://github.com/aozora-kenzu/Terminal-Beautifier/releases) ![Windows 10/11](https://badges.botsec.dev/badge/Windows-10%2F11-0078D4) ![.NET 10](https://badges.botsec.dev/badge/.NET-10-512BD4?logo=dotnet&logoColor=white) ![WPF](https://badges.botsec.dev/badge/WPF-512BD4)
+[![Telegram](https://badges.botsec.dev/badge/Telegram-2CA5E0?logo=telegram&logoColor=white)](https://t.me/AozoraKZ) [![Email](https://badges.botsec.dev/badge/Email-D14836?logo=gmail&logoColor=white)](mailto:aozora@botsec.dev) [![Website](https://badges.botsec.dev/badge/Website-58a6ff?logo=googlechrome&logoColor=white)](https://botsec.dev)
 
 [**Download Portable `.exe` (Latest Release)**](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest)
 
