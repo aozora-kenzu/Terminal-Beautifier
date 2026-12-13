@@ -42,9 +42,11 @@ public sealed class PowerShellConfigurator
         BackupManifest manifest,
         Action<string> log)
     {
+        var bundledVersion = _payload.DetectTerminalIconsVersion() ?? PathResolver.DefaultTerminalIconsVersion;
+
         if (configurePs5)
         {
-            EnsureTerminalIcons(_paths.Ps5TerminalIconsDir, manifest, log, "PowerShell 5");
+            EnsureTerminalIcons(_paths.GetPs5TerminalIconsDir(bundledVersion), bundledVersion, manifest, log, "PowerShell 5");
             PatchProfile(_paths.Ps5ProfilePath, log, "PowerShell 5");
             EnsurePs5ExecutionPolicy(manifest, log);
         }
@@ -55,26 +57,31 @@ public sealed class PowerShellConfigurator
             {
                 log("PowerShell 7 is not installed yet; pre-configuring its profile so it activates automatically once installed.");
             }
-            EnsureTerminalIcons(_paths.Ps7TerminalIconsDir, manifest, log, "PowerShell 7");
+            EnsureTerminalIcons(_paths.GetPs7TerminalIconsDir(bundledVersion), bundledVersion, manifest, log, "PowerShell 7");
             PatchProfile(_paths.Ps7ProfilePath, log, "PowerShell 7");
         }
     }
 
-    private void EnsureTerminalIcons(string targetDir, BackupManifest manifest, Action<string> log, string shellLabel)
+    private void EnsureTerminalIcons(
+        string targetDir,
+        string bundledVersion,
+        BackupManifest manifest,
+        Action<string> log,
+        string shellLabel)
     {
         var psd1 = Path.Combine(targetDir, "Terminal-Icons.psd1");
         if (File.Exists(psd1))
         {
-            log($"Terminal-Icons module for {shellLabel} already exists. Skipping copy.");
+            log($"Terminal-Icons {bundledVersion} for {shellLabel} already exists. Skipping copy.");
             return;
         }
 
-        _payload.ExtractDirectory("modules/Terminal-Icons/0.11.0", targetDir, overwrite: true);
+        _payload.ExtractDirectory($"modules/Terminal-Icons/{bundledVersion}", targetDir, overwrite: true);
         if (!manifest.CreatedDirectories.Contains(targetDir, StringComparer.OrdinalIgnoreCase))
         {
             manifest.CreatedDirectories.Add(targetDir);
         }
-        log($"Installed Terminal-Icons 0.11.0 for {shellLabel}.");
+        log($"Installed Terminal-Icons {bundledVersion} for {shellLabel}.");
     }
 
     public static string MergeProfileContent(string existingContent)

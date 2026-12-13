@@ -6,12 +6,13 @@
 #   2. build.ps1 -PackOnly  -> payload.zip (wajib sebelum dotnet test, karena
 #      test PayloadContainsAllExpectedAssets membaca payload.zip yang
 #      di-embed sebagai resource).
-#   3. dotnet test TerminalBeautifier.sln (14 test).
+#   3. dotnet test TerminalBeautifier.sln (unit & failure-case tests).
 #   4. build.ps1 penuh      -> dist/TerminalBeautifier.exe dan
-#      dist/TerminalBeautifier-v<version>-windows-x64-portable.zip,
-#      keduanya di-upload sebagai artifact (retensi 7 hari).
+#      dist/TerminalBeautifier-v<version>-windows-x64-portable.zip.
+#   5. dist/TerminalBeautifier.exe --self-test (verifikasi sandbox end-to-end).
+#   6. Upload exe dan arsip portable sebagai artifact (retensi 7 hari).
 #
-# Dua catatan khusus CI (lihat juga README > Continuous Integration):
+# Dua catatan khusus CI (lihat juga README > CI & Automated Releases):
 # - Skrip Clink (starship.lua, eza.lua) di-vendor di assets/clink-scripts/,
 #   karena file itu sebelumnya hanya ada di %LOCALAPPDATA%\clink di PC
 #   maintainer dan tidak ada di repo — tanpa itu PackOnly tidak bisa jalan
@@ -133,22 +134,30 @@ jobs:
 
       - name: Run tests
         shell: pwsh
-        run: dotnet test TerminalBeautifier.sln --nologo
+        run: dotnet test TerminalBeautifier.sln -c Release --nologo
 
       - name: Build portable exe
         shell: pwsh
         run: pwsh -NoProfile -File build.ps1 -CustomStarshipToml "$env:CI_STARSHIP_TOML"
 
+      - name: Run standalone self-test
+        shell: pwsh
+        run: .\dist\TerminalBeautifier.exe --self-test
+
       - name: Upload portable exe
         uses: actions/upload-artifact@v4
         with:
-          name: TerminalBeautifier-windows-x64
-          path: dist/TerminalBeautifier.exe
+          name: TerminalBeautifier-win-x64
+          path: |
+            dist/TerminalBeautifier.exe
+            dist/TerminalBeautifier.exe.sha256
           retention-days: 7
 
       - name: Upload portable zip
         uses: actions/upload-artifact@v4
         with:
-          name: TerminalBeautifier-windows-x64-portable
-          path: dist/TerminalBeautifier-v*-windows-x64-portable.zip
+          name: TerminalBeautifier-win-x64-portable
+          path: |
+            dist/TerminalBeautifier-v*-win-x64-portable.zip
+            dist/TerminalBeautifier-v*-win-x64-portable.zip.sha256
           retention-days: 7

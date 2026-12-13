@@ -7,7 +7,6 @@ namespace TerminalBeautifier.Views;
 /// <summary>
 /// Title bar frameless: badge versi, pill update, tombol About/Rescan,
 /// toggle tema, minimize/maximize/close.
-/// Dipindah verbatim dari MainWindow.xaml (baris 38-139).
 /// </summary>
 public partial class TitleBarView : UserControl
 {
@@ -57,6 +56,8 @@ public partial class TitleBarView : UserControl
     {
         AboutBtn.IsEnabled = !busy;
         RefreshBtn.IsEnabled = !busy;
+        TitleUpdateBtn.IsEnabled = !busy;
+        ThemeToggleBtn.IsEnabled = !busy;
     }
 
     private void ThemeToggleBtn_Click(object sender, RoutedEventArgs e) =>

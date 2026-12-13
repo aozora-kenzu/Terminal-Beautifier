@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TerminalBeautifier.Services;
@@ -76,6 +77,19 @@ public sealed class FailureCaseTests
     }
 
     [Fact]
+    public void MergeSettingsJsonHandlesNonStringSchemeNamesWithoutCrashing()
+    {
+        var merged = WindowsTerminalConfigurator.MergeSettingsJson(
+            "{\"schemes\": [{\"name\": 12345}, {\"name\": null}, {\"name\": [\"bad\"]}]}",
+            setPowerShell7AsDefault: false);
+        var root = JsonNode.Parse(merged)!.AsObject();
+        var schemes = root["schemes"]!.AsArray();
+
+        Assert.Equal(4, schemes.Count);
+        Assert.Equal("Dimidium", schemes[3]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void MergeSettingsJsonKeepsExistingDefaultProfileWhenNotRequested()
     {
         const string existingGuid = "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}";
@@ -88,7 +102,7 @@ public sealed class FailureCaseTests
     }
 
     // ------------------------------------------------------------------
-    // CustomPresetService.NormalizeGitHubUrl
+    // CustomPresetService.NormalizeGitHubUrl & SanitizeTomlForPreview
     // ------------------------------------------------------------------
 
     [Theory]
@@ -110,6 +124,9 @@ public sealed class FailureCaseTests
 
         const string gistRaw = "https://gist.github.com/someone/abcdef1234567890/raw";
         Assert.Equal(gistRaw, CustomPresetService.NormalizeGitHubUrl(gistRaw));
+
+        var gistRawRevisionFile = gistRaw + "/rev1234/starship.toml";
+        Assert.Equal(gistRawRevisionFile, CustomPresetService.NormalizeGitHubUrl(gistRawRevisionFile));
     }
 
     [Fact]
@@ -121,8 +138,50 @@ public sealed class FailureCaseTests
                 "http://github.com/starship/starship/blob/master/docs/public/presets/toml/tokyo-night.toml"));
     }
 
+    [Fact]
+    public void SanitizeTomlForPreviewStripsCustomModulesWhileKeepingNormalConfig()
+    {
+        var toml = """
+            add_newline = false
+            custom.inline_evil.command = "calc.exe"
+
+            [character]
+            success_symbol = "[❯](bold green)"
+
+            [custom.danger]
+            command = "powershell -c whoami"
+            when = true
+
+            [directory]
+            style = "cyan"
+            """;
+
+        Assert.True(CustomPresetService.ContainsCustomModules(toml));
+
+        var sanitized = CustomPresetService.SanitizeTomlForPreview(toml);
+        Assert.Contains("add_newline = false", sanitized);
+        Assert.Contains("[character]", sanitized);
+        Assert.Contains("[directory]", sanitized);
+        Assert.DoesNotContain("calc.exe", sanitized);
+        Assert.DoesNotContain("[custom.danger]", sanitized);
+        Assert.DoesNotContain("whoami", sanitized);
+    }
+
+    [Fact]
+    public void SanitizeTomlForPreviewLeavesSafeTomlUnchanged()
+    {
+        var toml = """
+            add_newline = false
+            [character]
+            success_symbol = "[❯](bold green)"
+            """;
+
+        Assert.False(CustomPresetService.ContainsCustomModules(toml));
+        Assert.Contains("[character]", CustomPresetService.SanitizeTomlForPreview(toml));
+    }
+
     // ------------------------------------------------------------------
-    // UpdateService.ParseLatestReleaseJson / CompareSemVer
+    // UpdateService.ParseLatestReleaseJson / BuildUpdaterScript / CompareSemVer
     // ------------------------------------------------------------------
 
     [Fact]
@@ -164,15 +223,16 @@ public sealed class FailureCaseTests
     }
 
     [Fact]
-    public void ParseLatestReleaseJsonIgnoresNonExeAssetsWhenChoosingDownload()
+    public void ParseLatestReleaseJsonIgnoresNonExeAssetsAndExtractsSha256Digest()
     {
-        var json = """
+        const string digestHex = "4e4b290a7cad227b371337b14639becec74ca082c459996b00629da60fcdc839";
+        var json = $$"""
             {
               "tag_name": "v1.2.0",
               "html_url": "https://github.com/aozora-kenzu/Terminal-Beautifier/releases/tag/v1.2.0",
               "assets": [
                 { "name": "TerminalBeautifier-v1.2.0-windows-x64-portable.zip", "browser_download_url": "https://example.com/portable.zip" },
-                { "name": "TerminalBeautifier.exe", "browser_download_url": "https://example.com/TerminalBeautifier.exe" }
+                { "name": "TerminalBeautifier.exe", "browser_download_url": "https://example.com/TerminalBeautifier.exe", "digest": "sha256:{{digestHex}}" }
               ]
             }
             """;
@@ -182,6 +242,22 @@ public sealed class FailureCaseTests
         Assert.True(result.IsUpdateAvailable);
         Assert.Equal("TerminalBeautifier.exe", result.AssetName);
         Assert.Equal("https://example.com/TerminalBeautifier.exe", result.DownloadUrl);
+        Assert.Equal(digestHex, result.ExpectedSha256);
+    }
+
+    [Fact]
+    public void BuildUpdaterScriptAddsUtf8CodePageWaitCapAndEscapesPercent()
+    {
+        var script = UpdateService.BuildUpdaterScript(
+            1234,
+            @"D:\Apps\100%\TerminalBeautifier.exe",
+            @"D:\Apps\100%\TerminalBeautifier.exe.update.tmp");
+
+        Assert.Contains("chcp 65001 >NUL", script);
+        Assert.Contains("WAIT_RETRIES", script);
+        Assert.Contains("100%%", script);
+        Assert.Throws<ArgumentException>(() =>
+            UpdateService.BuildUpdaterScript(1234, "C:\\bad\"quote\\app.exe", "C:\\tmp\\app.tmp"));
     }
 
     [Theory]
@@ -195,6 +271,55 @@ public sealed class FailureCaseTests
     {
         var actual = UpdateService.CompareSemVer(a, b);
         Assert.Equal(expectedSign, Math.Sign(actual));
+    }
+
+    // ------------------------------------------------------------------
+    // BackupRestoreService / PayloadExtractor / CmdConfigurator
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void TryLoadManifestRecoversGracefullyFromCorruptJson()
+    {
+        var sandbox = Path.Combine(Path.GetTempPath(), $"tb_corrupt_manifest_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new PathResolver(sandbox);
+            Directory.CreateDirectory(paths.BackupDir);
+            File.WriteAllText(paths.BackupManifestPath, "{ invalid json");
+
+            var system = new WindowsSystemFacade();
+            var payload = new PayloadExtractor();
+            var backup = new BackupRestoreService(
+                system,
+                paths,
+                new FontInstaller(system, paths, payload),
+                new EnvironmentPathService(system),
+                new PowerShellConfigurator(system, paths, payload),
+                new CmdConfigurator(system, paths, payload));
+
+            Assert.Null(backup.TryLoadManifest());
+            Assert.False(backup.HasBackup());
+        }
+        finally
+        {
+            try { if (Directory.Exists(sandbox)) Directory.Delete(sandbox, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void PayloadExtractorThrowsWhenExtractDirectoryPrefixMatchesNothing()
+    {
+        var tempOut = Path.Combine(Path.GetTempPath(), $"tb_empty_prefix_{Guid.NewGuid():N}");
+        try
+        {
+            var extractor = new PayloadExtractor();
+            Assert.Throws<DirectoryNotFoundException>(() =>
+                extractor.ExtractDirectory("does-not-exist/prefix", tempOut));
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempOut)) Directory.Delete(tempOut, recursive: true); } catch { }
+        }
     }
 
     // ------------------------------------------------------------------

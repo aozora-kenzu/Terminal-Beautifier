@@ -109,7 +109,9 @@ public sealed class WindowsTerminalConfigurator
 
         var hasDimidium = schemes.Any(s =>
             s is JsonObject obj &&
-            string.Equals(obj["name"]?.GetValue<string>(), SchemeName, StringComparison.OrdinalIgnoreCase));
+            obj["name"] is JsonValue nameVal &&
+            nameVal.TryGetValue<string>(out var schemeName) &&
+            string.Equals(schemeName, SchemeName, StringComparison.OrdinalIgnoreCase));
 
         if (!hasDimidium)
         {

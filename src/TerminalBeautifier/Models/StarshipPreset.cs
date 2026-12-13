@@ -41,7 +41,7 @@ public sealed record StarshipPreset(
             [
                 [
                     new("╭╴", "#5C6370"),
-                    new("◆ Rahma ", "#16F4D0", IsBold: true),
+                    new("◆ dev ", "#16F4D0", IsBold: true),
                     new("via ", "#BAB7B6"),
                     new("git:main ", "#F17F29", IsBold: true),
                     new("at ", "#BAB7B6"),
@@ -96,7 +96,7 @@ public sealed record StarshipPreset(
             [
                 [
                     new("", "#F38BA8"),
-                    new(" Rahma ", "#11111B", "#F38BA8", IsBold: true),
+                    new(" dev ", "#11111B", "#F38BA8", IsBold: true),
                     new("", "#F38BA8", "#FAB387"),
                     new(" ~/projects/app ", "#11111B", "#FAB387"),
                     new("", "#FAB387", "#F9E2AF"),
@@ -122,7 +122,7 @@ public sealed record StarshipPreset(
             [
                 [
                     new("", "#D65D0E"),
-                    new(" Rahma ", "#FBF1C7", "#D65D0E", IsBold: true),
+                    new(" dev ", "#FBF1C7", "#D65D0E", IsBold: true),
                     new("", "#D65D0E", "#D79921"),
                     new(" ~/projects/app ", "#FBF1C7", "#D79921"),
                     new("", "#D79921", "#689D6A"),
@@ -148,7 +148,7 @@ public sealed record StarshipPreset(
             [
                 [
                     new("", "#9A348E"),
-                    new(" Rahma ", "#FFFFFF", "#9A348E", IsBold: true),
+                    new(" dev ", "#FFFFFF", "#9A348E", IsBold: true),
                     new("", "#9A348E", "#DA627D"),
                     new(" ~/projects/app ", "#FFFFFF", "#DA627D"),
                     new("", "#DA627D", "#FCA17D"),

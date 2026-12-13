@@ -6,7 +6,6 @@ namespace TerminalBeautifier.Views;
 
 /// <summary>
 /// Overlay konfirmasi generik (pengganti MessageBox).
-/// Dipindah verbatim dari MainWindow.xaml (baris 956-1027).
 /// Sepenuhnya mandiri; MainWindow.ShowConfirm(...) mendelegasikan ke sini.
 /// </summary>
 public partial class ConfirmOverlayView : UserControl
@@ -17,6 +16,9 @@ public partial class ConfirmOverlayView : UserControl
     {
         InitializeComponent();
     }
+
+    /// <summary>Disuntik MainWindow untuk menampilkan error aksi konfirmasi di toast inline.</summary>
+    public Action<string, bool> ShowToast { get; set; } = (_, _) => { };
 
     public void Show(string title, string message, string confirmLabel, bool isDanger, Func<Task> onConfirm)
     {
@@ -57,7 +59,14 @@ public partial class ConfirmOverlayView : UserControl
         Visibility = Visibility.Collapsed;
         if (action is not null)
         {
-            await action();
+            try
+            {
+                await action();
+            }
+            catch (Exception ex)
+            {
+                ShowToast($"Action failed: {ex.Message}", true);
+            }
         }
     }
 }

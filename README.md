@@ -2,7 +2,7 @@
 
 <img src="src/TerminalBeautifier/Assets/icon.png" alt="TerminalBeautifier Logo" width="96" height="96" />
 
-<h1>TerminalBeautifier (v1.0.2)</h1>
+<h1>TerminalBeautifier (v1.0.3)</h1>
 
 <p><strong>Portable 1-Click Windows Terminal, PowerShell &amp; CMD Beautifier</strong><br />
 Built with <strong>.NET 10</strong> + <strong>WPF</strong> &middot; Zero Admin Required &middot; Styled with Zed.dev One Dark / One Light UI &amp; Ioskeley Mono</p>
@@ -63,16 +63,16 @@ Built with <strong>.NET 10</strong> + <strong>WPF</strong> &middot; Zero Admin R
 
 - **1-Click Offline All-in-One Setup (Zero Admin Required)**: Bundles `starship.exe`, `eza.exe`, portable **Clink**, **Terminal-Icons**, **IoskeleyMono Nerd Font** (4 core weights), and 7 Starship presets directly inside the executable — works out of the box without Administrator privileges or internet access.
 - **7 Built-in Starship Presets + Live Dimidium Preview**: Choose from **My Setup (Default)**, **Tokyo Night**, **Catppuccin Powerline**, **Gruvbox Rainbow**, **Pastel Powerline**, **Jetpack**, and **Pure (Minimal)** with a real-time colored terminal preview card before applying.
-- **GitHub / Gist / Local `.toml` Custom Preset Import**: Paste any `github.com/.../blob/...`, `gist.github.com/...`, `raw.githubusercontent.com`, or local `.toml` file path inside the in-window **Import** overlay. Automatically converts GitHub blob URLs to raw links, rejects HTML error pages, validates TOML syntax via `starship.exe print-config`, saves presets under `data\custom-presets\`, and renders live **ANSI** (16-color, 256-color, and 24-bit TrueColor) previews.
+- **GitHub / Gist / Local `.toml` Custom Preset Import**: Paste any `github.com/.../blob/...`, `gist.github.com/...`, `raw.githubusercontent.com`, or local `.toml` file path inside the in-window **Import** overlay. Automatically converts GitHub blob URLs to raw links, rejects HTML error pages, validates TOML syntax via `starship.exe print-config`, saves presets under `data\custom-presets\`, and renders live **ANSI** (16-color, 256-color, and 24-bit TrueColor) previews with `[custom.*]` shell modules stripped during preview for safety.
 - **Zed.dev One Dark & One Light Frameless UI**: Custom borderless window with Windows 11 rounded corners, proper taskbar-aware maximize bounds (`WM_GETMINMAXINFO`), ultra-thin 5px theme-synced scrollbars, embedded **Ioskeley Mono** UI font, and an icon-only titlebar toggle between **One Dark** and **One Light** persisted to `data\app-settings.json`.
 - **Zero Native Pop-Ups or System Modals**: Every confirmation, custom preset import, status toast, and **About** screen renders cleanly inside the application window with `Esc` dismissal — no OS `MessageBox` popups.
 - **Safe Non-Destructive Merging (OneDrive & Comment Aware)**:
   - Resolves PowerShell `Documents` dynamically via `SpecialFolder.MyDocuments` (works seamlessly with OneDrive Known Folder Move).
   - Patches `Microsoft.PowerShell_profile.ps1` using idempotent `# >>> TerminalBeautifier` markers so existing lines (like Chocolatey completion) are never overwritten.
-  - Parses Windows Terminal `settings.json` with comments and trailing commas preserved, keeps existing `font.size` and custom profiles intact, and injects the **Dimidium** color scheme fallback automatically.
+  - Parses Windows Terminal `settings.json` with comment- and trailing-comma-tolerant JSON parsing, keeps existing `font.size` and custom profiles intact, and injects the **Dimidium** color scheme fallback automatically.
 - **Portable Per-PC Backup & 1-Click Restore**: Stores initial snapshots per machine name in `data\backup\<MachineName>\initial\` right beside `TerminalBeautifier.exe` — carry one USB stick across multiple PCs without overwriting another machine's backup, and revert everything cleanly with **Restore**.
 - **Optional `winget` Installers**: Detects missing **PowerShell 7** (`Microsoft.PowerShell`) or **Windows Terminal** (`Microsoft.WindowsTerminal`) on clean PCs and offers optional checkboxes to install them via `winget`.
-- **About Screen & Portable Auto-Updater**: Checks GitHub Releases silently on startup, displays a titlebar update pill when a newer release exists, and supports **Check App Update** + **Update & Restart** (PE-verified download and self-replacing `.cmd` updater).
+- **About Screen & Portable Auto-Updater**: Checks GitHub Releases silently on startup, displays a titlebar update pill when a newer release exists, and supports **Check App Update** + **Update & Restart** (SHA-256 & PE-verified download and UTF-8 self-replacing `.cmd` updater).
 
 ---
 
@@ -94,7 +94,7 @@ Built with <strong>.NET 10</strong> + <strong>WPF</strong> &middot; Zero Admin R
 Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) page:
 
 - **Standalone Portable `.exe`**: [TerminalBeautifier.exe](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest/download/TerminalBeautifier.exe) — single-file self-contained executable with embedded tools & fonts, no installation required.
-- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.2-windows-x64-portable.zip` from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`, `TOOL-VERSIONS.txt`). The zip is created by `build.ps1` after publishing.
+- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.3-win-x64-portable.zip` (plus `.sha256` checksums) from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`, `TOOL-VERSIONS.txt`). The zip and `.sha256` files are created by `build.ps1` after publishing.
 
 TerminalBeautifier separates **portable user data** (stored next to the executable) from **local Windows shell binaries** (kept in `%LOCALAPPDATA%` so your terminals never break if you unplug a USB drive):
 
@@ -144,7 +144,7 @@ dist\TerminalBeautifier.exe
 The portable release archive is output to:
 
 ```text
-dist\TerminalBeautifier-v<version>-windows-x64-portable.zip
+dist\TerminalBeautifier-v<version>-win-x64-portable.zip
 ```
 
 You can also run headless sandbox verification directly on the compiled binary:
@@ -207,8 +207,8 @@ Notes:
 Every push and pull request to `main` runs GitHub Actions on `windows-latest` (see `.github/workflows/ci.yml`):
 
 - Installs Starship, eza, and Clink via winget, Terminal-Icons 0.11.0 from the PowerShell Gallery, and the IoskeleyMono Nerd Font from its latest GitHub release.
-- Runs `build.ps1 -PackOnly`, then `dotnet test TerminalBeautifier.sln`, then the full `build.ps1` publish.
-- Uploads `dist\TerminalBeautifier.exe` and `dist\TerminalBeautifier-v*-windows-x64-portable.zip` as workflow artifacts (kept 7 days).
+- Runs `build.ps1 -PackOnly`, then `dotnet test TerminalBeautifier.sln -c Release`, then the full `build.ps1` publish and `.\dist\TerminalBeautifier.exe --self-test`.
+- Uploads `dist\TerminalBeautifier.exe`, `dist\TerminalBeautifier-v*-win-x64-portable.zip`, and their `.sha256` checksums as workflow artifacts (kept 7 days). Tagging `v*.*.*` triggers `.github/workflows/release.yml` to publish a GitHub Release using the matching `CHANGELOG.md` section and all 4 release assets.
 
 Two CI-only notes: the Clink scripts in `assets/clink-scripts/` are vendored so a fresh clone can build, and the `custom-default.toml` preset in CI comes from a minimal placeholder `starship.toml` — release builds from the maintainer's PC still use the real `starship.toml`. Check the run status on the [Actions tab](https://github.com/aozora-kenzu/Terminal-Beautifier/actions).
 
@@ -218,7 +218,7 @@ Two CI-only notes: the Clink scripts in `assets/clink-scripts/` are vendored so 
 
 ```text
 Terminal-Beautifier/
-├── .github/workflows/                  # CI (build + test on windows-latest)
+├── .github/workflows/                  # CI (ci.yml) & tag-triggered Release (release.yml)
 ├── assets/clink-scripts/               # Vendored starship.lua & eza.lua for Clink/CMD
 ├── build.ps1                           # Stages payload.zip, publishes single-file .exe, creates portable .zip
 ├── licenses/                           # Full GPL-3.0 + EUPL-1.2 texts and the Corresponding Source offer

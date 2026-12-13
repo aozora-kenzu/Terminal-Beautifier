@@ -41,12 +41,41 @@ public sealed class BeautifierOrchestrator
         _customPresets = new CustomPresetService(system, paths, _payload);
     }
 
-    public IReadOnlyList<StarshipPreset> GetAllPresets() =>
-        [.. StarshipPreset.Catalog, .. _customPresets.LoadCustomPresets()];
+    public IReadOnlyList<StarshipPreset> GetAllPresets()
+    {
+        var availableEntries = GetAvailablePayloadEntries();
+        var builtIn = availableEntries is null
+            ? StarshipPreset.Catalog
+            : StarshipPreset.Catalog
+                .Where(p => string.IsNullOrEmpty(p.ZipEntryPath) || availableEntries.Contains(p.ZipEntryPath))
+                .ToList();
 
-    public StarshipPreset ResolvePresetById(string? presetId) =>
-        GetAllPresets().FirstOrDefault(p => string.Equals(p.Id, presetId, StringComparison.OrdinalIgnoreCase))
-        ?? StarshipPreset.Catalog[0];
+        if (builtIn.Count == 0)
+        {
+            builtIn = StarshipPreset.Catalog;
+        }
+
+        return [.. builtIn, .. _customPresets.LoadCustomPresets()];
+    }
+
+    public StarshipPreset ResolvePresetById(string? presetId)
+    {
+        var all = GetAllPresets();
+        return all.FirstOrDefault(p => string.Equals(p.Id, presetId, StringComparison.OrdinalIgnoreCase))
+            ?? all[0];
+    }
+
+    private HashSet<string>? GetAvailablePayloadEntries()
+    {
+        try
+        {
+            return new HashSet<string>(_payload.ListEntries(), StringComparer.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     public Task<StarshipPreset> ImportCustomPresetFromUrlAsync(
         string? displayName,
@@ -113,68 +142,84 @@ public sealed class BeautifierOrchestrator
         };
     }
 
-    public async Task ApplyAsync(
+    public Task ApplyAsync(
         InstallOptions options,
         IProgress<ProgressReport> progress,
         CancellationToken cancellationToken = default)
     {
-        void Log(int pct, string msg) => progress.Report(new ProgressReport(pct, msg));
-
-        Log(5, "Creating initial backup snapshot...");
-        var manifest = _backupRestore.EnsureInitialBackup(msg => Log(8, msg));
-
-        if (options.InstallPs7ViaWinget && _system.FindExecutableOnPath("pwsh.exe") is null)
+        // Jalankan seluruh operasi I/O berat di background thread agar UI WPF tetap responsif
+        return Task.Run(async () =>
         {
-            Log(12, "Installing PowerShell 7 via winget...");
-            await _winget.InstallPackageAsync("Microsoft.PowerShell", "PowerShell 7", msg => Log(15, msg), cancellationToken);
-        }
+            void Log(int pct, string msg) => progress.Report(new ProgressReport(pct, msg));
 
-        if (options.InstallWindowsTerminalViaWinget && _paths.ResolveWindowsTerminalSettingsPath(false) is null)
-        {
-            Log(18, "Installing Windows Terminal via winget...");
-            await _winget.InstallPackageAsync("Microsoft.WindowsTerminal", "Windows Terminal", msg => Log(20, msg), cancellationToken);
-            var wtSettingsNow = _paths.ResolveWindowsTerminalSettingsPath(false);
-            if (!string.IsNullOrEmpty(wtSettingsNow))
+            Log(5, "Creating initial backup snapshot...");
+            var manifest = _backupRestore.EnsureInitialBackup(msg => Log(8, msg));
+
+            // Pastikan manifest selalu disimpan meski terjadi error di tengah jalan
+            // supaya perubahan parsial (font, PATH, ExecutionPolicy, folder) tetap bisa di-Restore.
+            try
             {
-                _backupRestore.EnsureFileSnapshotted(manifest, "wt_settings.json", wtSettingsNow);
+                if (options.InstallPs7ViaWinget && _system.FindExecutableOnPath("pwsh.exe") is null)
+                {
+                    Log(12, "Installing PowerShell 7 via winget...");
+                    await _winget.InstallPackageAsync("Microsoft.PowerShell", "PowerShell 7", msg => Log(15, msg), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                if (options.InstallWindowsTerminalViaWinget && _paths.ResolveWindowsTerminalSettingsPath(false) is null)
+                {
+                    Log(18, "Installing Windows Terminal via winget...");
+                    await _winget.InstallPackageAsync("Microsoft.WindowsTerminal", "Windows Terminal", msg => Log(20, msg), cancellationToken)
+                        .ConfigureAwait(false);
+                    var wtSettingsNow = _paths.ResolveWindowsTerminalSettingsPath(false);
+                    if (!string.IsNullOrEmpty(wtSettingsNow))
+                    {
+                        _backupRestore.EnsureFileSnapshotted(manifest, "wt_settings.json", wtSettingsNow);
+                    }
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                Log(25, "Preparing starship & eza binaries...");
+                EnsureCliBinaries(manifest, msg => Log(32, msg));
+
+                if (options.InstallFont)
+                {
+                    Log(40, "Checking and installing IoskeleyMono Nerd Font...");
+                    _fontInstaller.Install(manifest, msg => Log(46, msg));
+                }
+
+                var chosenPreset = ResolvePresetById(options.SelectedPresetId);
+                Log(52, $"Applying Starship preset '{chosenPreset.DisplayName}'...");
+                WriteStarshipPreset(chosenPreset, msg => Log(56, msg));
+
+                if (options.ConfigurePs5 || options.ConfigurePs7)
+                {
+                    Log(62, "Configuring PowerShell (Starship + Terminal-Icons + eza)...");
+                    var ps7Available = _system.FindExecutableOnPath("pwsh.exe") is not null;
+                    _psConfigurator.Configure(options.ConfigurePs5, options.ConfigurePs7, ps7Available, manifest, msg => Log(70, msg));
+                }
+
+                if (options.ConfigureCmd)
+                {
+                    Log(76, "Configuring CMD (Clink + Starship + eza)...");
+                    _cmdConfigurator.Configure(manifest, msg => Log(82, msg));
+                }
+
+                if (options.ConfigureWindowsTerminal)
+                {
+                    Log(88, "Configuring Windows Terminal (Dimidium + IoskeleyMono Nerd Font)...");
+                    var ps7Available = _system.FindExecutableOnPath("pwsh.exe") is not null;
+                    _wtConfigurator.Configure(ps7Available, msg => Log(94, msg));
+                }
+
+                Log(100, "Done! Open a new terminal tab to see the updated setup.");
             }
-        }
-
-        Log(25, "Preparing starship & eza binaries...");
-        EnsureCliBinaries(manifest, msg => Log(32, msg));
-
-        if (options.InstallFont)
-        {
-            Log(40, "Checking and installing IoskeleyMono Nerd Font...");
-            _fontInstaller.Install(manifest, msg => Log(46, msg));
-        }
-
-        var chosenPreset = ResolvePresetById(options.SelectedPresetId);
-        Log(52, $"Applying Starship preset '{chosenPreset.DisplayName}'...");
-        WriteStarshipPreset(chosenPreset, msg => Log(56, msg));
-
-        if (options.ConfigurePs5 || options.ConfigurePs7)
-        {
-            Log(62, "Configuring PowerShell (Starship + Terminal-Icons + eza)...");
-            var ps7Available = _system.FindExecutableOnPath("pwsh.exe") is not null;
-            _psConfigurator.Configure(options.ConfigurePs5, options.ConfigurePs7, ps7Available, manifest, msg => Log(70, msg));
-        }
-
-        if (options.ConfigureCmd)
-        {
-            Log(76, "Configuring CMD (Clink + Starship + eza)...");
-            _cmdConfigurator.Configure(manifest, msg => Log(82, msg));
-        }
-
-        if (options.ConfigureWindowsTerminal)
-        {
-            Log(88, "Configuring Windows Terminal (Dimidium + IoskeleyMono Nerd Font)...");
-            var ps7Available = _system.FindExecutableOnPath("pwsh.exe") is not null;
-            _wtConfigurator.Configure(ps7Available, msg => Log(94, msg));
-        }
-
-        _backupRestore.SaveManifest(manifest);
-        Log(100, "Done! Open a new terminal tab to see the updated setup.");
+            finally
+            {
+                _backupRestore.SaveManifest(manifest);
+            }
+        }, cancellationToken);
     }
 
     public Task ApplyPresetOnlyAsync(string presetId, IProgress<ProgressReport> progress)
@@ -185,21 +230,27 @@ public sealed class BeautifierOrchestrator
 
             Log(15, "Ensuring initial backup exists...");
             var manifest = _backupRestore.EnsureInitialBackup(msg => Log(25, msg));
-            _backupRestore.EnsureFileSnapshotted(manifest, "starship.toml", _paths.StarshipConfigPath);
-
-            if (_system.FindExecutableOnPath("starship.exe") is null &&
-                !File.Exists(Path.Combine(_paths.BinDir, "starship.exe")))
+            try
             {
-                Log(45, "Extracting starship.exe and adding to User PATH...");
-                EnsureCliBinaries(manifest, msg => Log(60, msg));
+                _backupRestore.EnsureFileSnapshotted(manifest, "starship.toml", _paths.StarshipConfigPath);
+
+                if (_system.FindExecutableOnPath("starship.exe") is null &&
+                    !File.Exists(Path.Combine(_paths.BinDir, "starship.exe")))
+                {
+                    Log(45, "Extracting starship.exe and adding to User PATH...");
+                    EnsureCliBinaries(manifest, msg => Log(60, msg));
+                }
+
+                var preset = ResolvePresetById(presetId);
+                Log(75, $"Applying preset '{preset.DisplayName}'...");
+                WriteStarshipPreset(preset, msg => Log(90, msg));
+
+                Log(100, $"Starship preset switched to '{preset.DisplayName}'.");
             }
-
-            var preset = ResolvePresetById(presetId);
-            Log(75, $"Applying preset '{preset.DisplayName}'...");
-            WriteStarshipPreset(preset, msg => Log(90, msg));
-
-            _backupRestore.SaveManifest(manifest);
-            Log(100, $"Starship preset switched to '{preset.DisplayName}'.");
+            finally
+            {
+                _backupRestore.SaveManifest(manifest);
+            }
         });
     }
 
@@ -277,7 +328,7 @@ public sealed class BeautifierOrchestrator
         }
         else
         {
-            var entryPath = preset.ZipEntryPath ?? StarshipPreset.Catalog[0].ZipEntryPath!;
+            var entryPath = preset.ZipEntryPath ?? ResolvePresetById(null).ZipEntryPath!;
             tomlContent = _payload.ReadEntryUtf8(entryPath);
         }
 

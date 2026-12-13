@@ -7,7 +7,6 @@ namespace TerminalBeautifier.Views;
 
 /// <summary>
 /// Overlay About + application update.
-/// Dipindah verbatim dari MainWindow.xaml (baris 544-816).
 /// Orkestrasi update (cek/download/restart) tetap di MainWindow karena
 /// menyentuh pill update di title bar + confirm shell + toast.
 /// </summary>
@@ -110,10 +109,17 @@ public partial class AboutOverlayView : UserControl
 
     private void OpenDataFolder_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (!Directory.Exists(_dataFolder))
+        try
         {
-            Directory.CreateDirectory(_dataFolder);
+            if (!Directory.Exists(_dataFolder))
+            {
+                Directory.CreateDirectory(_dataFolder);
+            }
+            UiHelpers.OpenFolderInExplorer(_dataFolder, msg => ShowToast(msg, true));
         }
-        UiHelpers.OpenFolderInExplorer(_dataFolder, msg => ShowToast(msg, true));
+        catch (Exception ex)
+        {
+            ShowToast($"Unable to open data folder: {ex.Message}", true);
+        }
     }
 }

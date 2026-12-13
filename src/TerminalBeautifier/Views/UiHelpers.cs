@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Media;
@@ -6,12 +7,21 @@ namespace TerminalBeautifier.Views;
 
 /// <summary>
 /// Helper UI kecil yang dipakai lebih dari satu view.
-/// Dipindah dari MainWindow (dulu metode privat di sana).
+/// Brush di-cache dalam keadaan frozen untuk mengurangi alokasi saat render ulang.
 /// </summary>
 internal static class UiHelpers
 {
+    private static readonly ConcurrentDictionary<string, SolidColorBrush> BrushCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public static SolidColorBrush BrushFromHex(string hex) =>
-        (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+        BrushCache.GetOrAdd(hex, static key =>
+        {
+            var color = (Color)ColorConverter.ConvertFromString(key)!;
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        });
 
     public static void OpenShellTarget(string target, Action<string> showErrorToast)
     {

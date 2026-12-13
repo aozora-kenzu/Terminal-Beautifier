@@ -1,0 +1,218 @@
+# Automated GitHub Release untuk TerminalBeautifier (.NET 10 WPF, Windows).
+#
+# Trigger HANYA pada tag versi `v*.*.*` (mis. v1.0.3) — tidak berjalan pada push ke main.
+# Alur:
+#   1. Ekstrak & validasi RELEASE_NOTES.md dari section `## [X.Y.Z]` di CHANGELOG.md
+#      (gagal jika section tidak ada, headline kosong, atau headline > 80 karakter)
+#      serta cocokkan versi tag dengan <Version> di csproj.
+#   2. Siapkan dependensi payload (Starship, eza, Clink, Terminal-Icons, IoskeleyMono Nerd Font).
+#   3. Pack payload, jalankan unit test (`dotnet test -c Release`), publish single-file `.exe`,
+#      kemas `.zip` portable, buat file `.sha256`, dan verifikasi `--self-test`.
+#   4. Publikasikan GitHub Release dengan tepat 4 file asset:
+#      - TerminalBeautifier.exe
+#      - TerminalBeautifier.exe.sha256
+#      - TerminalBeautifier-vX.Y.Z-win-x64-portable.zip
+#      - TerminalBeautifier-vX.Y.Z-win-x64-portable.zip.sha256
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, test and publish release (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Extract and validate RELEASE_NOTES.md from CHANGELOG.md
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Format tag tidak valid: '$tag'. Gunakan format vX.Y.Z (contoh: v1.0.3)."
+          }
+          $version = $Matches[1]
+          "RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          # Pastikan <Version> di csproj sama persis dengan versi tag.
+          $csproj = Get-Content -LiteralPath 'src/TerminalBeautifier/TerminalBeautifier.csproj' -Raw
+          $verMatch = [regex]::Match($csproj, '<Version>([^<]+)</Version>')
+          if (-not $verMatch.Success) {
+            throw "Tag <Version> tidak ditemukan di src/TerminalBeautifier/TerminalBeautifier.csproj."
+          }
+          $csprojVersion = $verMatch.Groups[1].Value.Trim()
+          if ($csprojVersion -ne $version) {
+            throw "Versi tag ($version) tidak cocok dengan <Version> di csproj ($csprojVersion)."
+          }
+
+          # Ekstrak section ## [X.Y.Z] dari CHANGELOG.md.
+          $changelogPath = 'CHANGELOG.md'
+          if (-not (Test-Path -LiteralPath $changelogPath -PathType Leaf)) {
+            throw "CHANGELOG.md tidak ditemukan."
+          }
+          $lines = Get-Content -LiteralPath $changelogPath -Encoding utf8
+          $escapedVer = [regex]::Escape($version)
+          $headerPattern = "^##\s+\[$escapedVer\](\s+-\s+\d{4}-\d{2}-\d{2})?\s*$"
+
+          $startIdx = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $headerPattern) {
+              $startIdx = $i
+              break
+            }
+          }
+          if ($startIdx -lt 0) {
+            throw "Section '## [$version]' tidak ditemukan di CHANGELOG.md."
+          }
+
+          $endIdx = $lines.Count
+          for ($i = $startIdx + 1; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^##\s+\[') {
+              $endIdx = $i
+              break
+            }
+          }
+
+          $sectionLines = @()
+          for ($i = $startIdx; $i -lt $endIdx; $i++) {
+            $sectionLines += $lines[$i]
+          }
+
+          # Validasi headline: baris non-kosong pertama setelah heading versi tidak boleh kosong,
+          # bukan sub-heading (###), dan panjangnya <= 80 karakter.
+          $headline = $null
+          for ($i = 1; $i -lt $sectionLines.Count; $i++) {
+            $candidate = $sectionLines[$i].Trim()
+            if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+            $headline = $candidate
+            break
+          }
+          if ([string]::IsNullOrWhiteSpace($headline) -or $headline.StartsWith('#')) {
+            throw "Headline singkat di bawah '## [$version]' pada CHANGELOG.md kosong atau belum diisi."
+          }
+          if ($headline.Length -gt 80) {
+            throw "Headline '## [$version]' terlalu panjang ($($headline.Length) karakter, maksimal 80): $headline"
+          }
+
+          $bodyText = (($sectionLines -join "`n").Trim()) + "`n"
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText((Join-Path $PWD 'RELEASE_NOTES.md'), $bodyText, $utf8NoBom)
+          Write-Host "RELEASE_NOTES.md berhasil diekstrak untuk v$version (headline: $($headline.Length) karakter)."
+
+      - name: Install Starship, eza and Clink (winget)
+        shell: pwsh
+        run: |
+          winget install --id Starship.Starship -e --silent --accept-source-agreements --accept-package-agreements
+          winget install --id eza-community.eza -e --silent --accept-source-agreements --accept-package-agreements
+          winget install --id chrisant996.Clink -e --silent --accept-source-agreements --accept-package-agreements
+
+      - name: Install Terminal-Icons 0.11.0 (PowerShell Gallery)
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module Terminal-Icons -RequiredVersion 0.11.0 -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: Download IoskeleyMono Nerd Font
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/ahatem/IoskeleyMono/releases/latest/download/IoskeleyMono-NerdFont.zip'
+          New-Item -ItemType Directory -Force -Path 'tools/fonts' | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP 'IoskeleyMono-NerdFont.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $wanted = @(
+              'IoskeleyMonoNerdFont-Regular.ttf'
+              'IoskeleyMonoNerdFont-Bold.ttf'
+              'IoskeleyMonoNerdFont-Italic.ttf'
+              'IoskeleyMonoNerdFont-BoldItalic.ttf'
+            )
+            foreach ($file in $wanted) {
+              $entry = $archive.Entries | Where-Object { $_.FullName -like "*/$file" -or $_.FullName -eq $file } | Select-Object -First 1
+              if (-not $entry) {
+                throw "Font $file tidak ditemukan di dalam IoskeleyMono-NerdFont.zip."
+              }
+              [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path 'tools/fonts' $file), $true)
+            }
+          }
+          finally {
+            $archive.Dispose()
+          }
+
+      - name: Create placeholder custom starship.toml for release runner
+        shell: pwsh
+        run: |
+          $toml = @'
+          add_newline = false
+          [character]
+          success_symbol = "[❯](bold green)"
+          error_symbol = "[❯](bold red)"
+          '@
+          $tomlPath = Join-Path $env:RUNNER_TEMP 'starship.release.toml'
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText($tomlPath, $toml, $utf8NoBom)
+          "CI_STARSHIP_TOML=$tomlPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Pack payload
+        shell: pwsh
+        run: pwsh -NoProfile -File build.ps1 -PackOnly -CustomStarshipToml "$env:CI_STARSHIP_TOML"
+
+      - name: Run tests (Release)
+        shell: pwsh
+        run: dotnet test TerminalBeautifier.sln -c Release --nologo
+
+      - name: Build portable exe, zip and SHA-256 checksums
+        shell: pwsh
+        run: pwsh -NoProfile -File build.ps1 -CustomStarshipToml "$env:CI_STARSHIP_TOML"
+
+      - name: Run standalone self-test
+        shell: pwsh
+        run: .\dist\TerminalBeautifier.exe --self-test
+
+      - name: Verify release assets (4 files)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:RELEASE_VERSION
+          $expected = @(
+            "dist/TerminalBeautifier.exe"
+            "dist/TerminalBeautifier.exe.sha256"
+            "dist/TerminalBeautifier-v$ver-win-x64-portable.zip"
+            "dist/TerminalBeautifier-v$ver-win-x64-portable.zip.sha256"
+          )
+          foreach ($path in $expected) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Asset rilis wajib tidak ditemukan: $path"
+            }
+          }
+          Get-ChildItem dist | Format-Table Name, Length -AutoSize
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: TerminalBeautifier - ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: false
+          draft: false
+          prerelease: false
+          files: |
+            dist/TerminalBeautifier.exe
+            dist/TerminalBeautifier.exe.sha256
+            dist/TerminalBeautifier-v${{ env.RELEASE_VERSION }}-win-x64-portable.zip
+            dist/TerminalBeautifier-v${{ env.RELEASE_VERSION }}-win-x64-portable.zip.sha256

@@ -99,10 +99,21 @@ public sealed class WindowsSystemFacade : ISystemFacade
         var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         foreach (var rawDir in pathEnv.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var candidate = Path.Combine(rawDir, exeName);
-            if (File.Exists(candidate))
+            // Pangkas tanda kutip yang sering ada di entri PATH Windows (mis. "C:\Program Files\Git\bin")
+            var dir = rawDir.Trim().Trim('"');
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+
+            try
             {
-                return candidate;
+                var candidate = Path.Combine(dir, exeName);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            catch (ArgumentException)
+            {
+                // Lewati entri PATH yang mengandung karakter path tidak valid
             }
         }
 
@@ -144,17 +155,27 @@ public sealed class WindowsSystemFacade : ISystemFacade
         using var process = new Process { StartInfo = psi };
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
+        var stdoutClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stderrClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         process.OutputDataReceived += (_, e) =>
         {
-            if (e.Data is null) return;
-            stdout.AppendLine(e.Data);
+            if (e.Data is null)
+            {
+                stdoutClosed.TrySetResult();
+                return;
+            }
+            lock (stdout) stdout.AppendLine(e.Data);
             onOutputLine?.Invoke(e.Data);
         };
         process.ErrorDataReceived += (_, e) =>
         {
-            if (e.Data is null) return;
-            stderr.AppendLine(e.Data);
+            if (e.Data is null)
+            {
+                stderrClosed.TrySetResult();
+                return;
+            }
+            lock (stderr) stderr.AppendLine(e.Data);
             onOutputLine?.Invoke(e.Data);
         };
 
@@ -162,7 +183,27 @@ public sealed class WindowsSystemFacade : ISystemFacade
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        return new CommandResult(process.ExitCode, stdout.ToString(), stderr.ToString());
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            // Tunggu sinyal EOF stdout/stderr agar seluruh baris output selesai dikuras
+            await Task.WhenAll(stdoutClosed.Task, stderrClosed.Task).ConfigureAwait(false);
+            return new CommandResult(process.ExitCode, stdout.ToString(), stderr.ToString());
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Abaikan error saat menghentikan proses yang sudah selesai
+            }
+            throw;
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -14,7 +15,7 @@ namespace TerminalBeautifier;
 
 /// <summary>
 /// Shell utama: hanya mengorkestrasi. Tiap area visual tinggal di
-/// UserControl sendiri di Views/ (lihat SPLIT-PLAN.md).
+/// UserControl sendiri di Views/.
 /// Kontrak publik dipertahankan: konstruktor MainWindow() /
 /// MainWindow(bool) dan CaptureScreenshotsAsync(string).
 /// </summary>
@@ -60,6 +61,7 @@ public partial class MainWindow : Window
         PresetPanel.Context = _context;
         ImportOverlay.Context = _context;
         AboutOverlay.ShowToast = ShowToast;
+        ConfirmOverlay.ShowToast = ShowToast;
 
         var ver = UpdateService.GetCurrentVersion();
         TitleBar.SetVersionText($"PORTABLE · v{ver}");
@@ -99,6 +101,7 @@ public partial class MainWindow : Window
 
         StateChanged += MainWindow_StateChanged;
         Loaded += MainWindow_Loaded;
+        Closing += MainWindow_Closing;
 
         if (screenshotMode)
         {
@@ -114,8 +117,24 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         if (_context.ScreenshotMode) return;
-        await Task.Delay(750);
-        await RunUpdateCheckAsync(silent: true);
+        try
+        {
+            await Task.Delay(750);
+            await RunUpdateCheckAsync(silent: true);
+        }
+        catch
+        {
+            // Cek pembaruan latar belakang bersifat best-effort
+        }
+    }
+
+    private void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_context.IsBusy)
+        {
+            e.Cancel = true;
+            ShowToast("An operation is still running. Please wait for it to finish before closing.", isError: true);
+        }
     }
 
     private void ApplyShowcaseStatus()
@@ -428,7 +447,11 @@ public partial class MainWindow : Window
                 AboutOverlay.SetUpdateStatus($"Downloading v{target.LatestVersion}... {pct}%");
             });
 
-            var stagedPath = await _updateService.DownloadUpdateAsync(target.DownloadUrl!, currentExe, progress);
+            var stagedPath = await _updateService.DownloadUpdateAsync(
+                target.DownloadUrl!,
+                currentExe,
+                progress,
+                expectedSha256: target.ExpectedSha256);
             AboutOverlay.SetUpdateStatus("Applying update and restarting...");
             _updateService.LaunchUpdaterAndRestart(currentExe, stagedPath);
             Application.Current.Shutdown(0);
@@ -470,7 +493,7 @@ public partial class MainWindow : Window
 
     private async Task OnApplyRequestedAsync()
     {
-        var preset = PresetPanel.SelectedPreset ?? StarshipPreset.Catalog[0];
+        var preset = PresetPanel.SelectedPreset ?? _orchestrator.ResolvePresetById(null);
         var options = new InstallOptions
         {
             SelectedPresetId = preset.Id,
@@ -490,7 +513,7 @@ public partial class MainWindow : Window
 
     private async Task OnPresetOnlyRequestedAsync()
     {
-        var preset = PresetPanel.SelectedPreset ?? StarshipPreset.Catalog[0];
+        var preset = PresetPanel.SelectedPreset ?? _orchestrator.ResolvePresetById(null);
         await RunBusyOperationAsync(
             p => _orchestrator.ApplyPresetOnlyAsync(preset.Id, p),
             $"Switched Starship preset to '{preset.DisplayName}'.");

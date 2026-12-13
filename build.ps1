@@ -330,8 +330,9 @@ function Get-VersionFromCommand {
         $psi.UseShellExecute = $false
         $psi.CreateNoWindow = $true
         $proc = [System.Diagnostics.Process]::Start($psi)
+        $stderrTask = $proc.StandardError.ReadToEndAsync()
         $stdout = $proc.StandardOutput.ReadToEnd()
-        $stderr = $proc.StandardError.ReadToEnd()
+        $stderr = $stderrTask.GetAwaiter().GetResult()
         $proc.WaitForExit()
         if ($proc.ExitCode -ne 0) { return $null }
         $output = "$stdout`n$stderr"
@@ -376,8 +377,9 @@ function Get-DotNetRuntimeVersion {
         $psi.UseShellExecute = $false
         $psi.CreateNoWindow = $true
         $proc = [System.Diagnostics.Process]::Start($psi)
+        $stderrTask = $proc.StandardError.ReadToEndAsync()
         $stdout = $proc.StandardOutput.ReadToEnd()
-        $proc.StandardError.ReadToEnd() | Out-Null
+        $null = $stderrTask.GetAwaiter().GetResult()
         $proc.WaitForExit()
         if ($proc.ExitCode -ne 0) { return $null }
         $versions = @()
@@ -499,11 +501,11 @@ $clinkCandidates = @(
     (Join-PathSafe -Parent $programFiles -Child "clink"),
     (Join-PathSafe -Parent $programFilesX86 -Child "clink"),
     (Join-PathSafe -Parent $localAppData -Child "clink"),
-    "C:\Program Files (x86)\clink"
+    (Join-PathSafe -Parent $localAppData -Child "TerminalBeautifier\clink-bin"), "C:\Program Files (x86)\clink"
 )
-$ClinkDirResolved = Resolve-ToolDirectory -Override $ClinkDirOverride `
-    -DiscoveryCandidates $clinkCandidates -Label "Clink directory" `
-    -ParamName "ClinkDir" -EnvName "TERMINALBEAUTIFIER_CLINK_DIR"
+$clinkFileCandidates = @($clinkCandidates | Where-Object { $_ } | ForEach-Object { Join-Path $_ "clink.bat" }); $clinkBatOverride = if (-not [string]::IsNullOrWhiteSpace($ClinkDirOverride)) { Join-Path $ClinkDirOverride "clink.bat" } else { $null }; $ClinkDirResolved = Split-Path -Parent (Resolve-ToolFile -Override $clinkBatOverride `
+    -DiscoveryCandidates $clinkFileCandidates -Label "Clink directory (clink.bat)" `
+    -ParamName "ClinkDir" -EnvName "TERMINALBEAUTIFIER_CLINK_DIR")
 
 # Skrip Clink (starship.lua, eza.lua): pertama folder repo assets\clink-scripts
 # (vendored — supaya build jalan di PC mana pun dan di CI), lalu
@@ -652,8 +654,7 @@ $csprojTextForVersion = Get-Content -LiteralPath $csprojForVersion -Raw
 $versionMatchForVersion = [regex]::Match($csprojTextForVersion, "<Version>([^<]+)</Version>")
 $AppVersion = if ($versionMatchForVersion.Success) { $versionMatchForVersion.Groups[1].Value.Trim() } else { $null }
 if ([string]::IsNullOrWhiteSpace($AppVersion)) {
-    Write-Warning "Versi <Version> tidak ditemukan di $csprojForVersion, memakai 1.0.1 untuk catatan versi."
-    $AppVersion = "1.0.1"
+    throw "Tag <Version> tidak ditemukan atau kosong di $csprojForVersion."
 }
 
 # Clink: coba "clink_x64.exe --version" dulu; kalau tidak dikenali, pakai
@@ -795,8 +796,9 @@ try {
         $psi.CreateNoWindow = $true
 
         $proc = [System.Diagnostics.Process]::Start($psi)
+        $stderrTask = $proc.StandardError.ReadToEndAsync()
         $stdout = $proc.StandardOutput.ReadToEnd()
-        $stderr = $proc.StandardError.ReadToEnd()
+        $stderr = $stderrTask.GetAwaiter().GetResult()
         $proc.WaitForExit()
         if ($proc.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($stdout)) {
             throw "Gagal generate preset '$preset': $stderr"
@@ -875,6 +877,11 @@ if ($LASTEXITCODE -ne 0) {
 $exePath = Join-Path $DistDir "TerminalBeautifier.exe"
 $exeSizeMB = [math]::Round((Get-Item $exePath).Length / 1MB, 2)
 Write-Host "`nBerhasil! Output: $exePath ($exeSizeMB MB)" -ForegroundColor Green
+$exeHash = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+$exeShaPath = "$exePath.sha256"
+$utf8NoBomSha = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($exeShaPath, "$exeHash  TerminalBeautifier.exe`n", $utf8NoBomSha)
+Write-Host "SHA-256 dibuat: $exeShaPath" -ForegroundColor Green
 
 Write-Host "`n=== Membuat arsip portable untuk rilis ===" -ForegroundColor Cyan
 
@@ -887,11 +894,10 @@ if ([string]::IsNullOrWhiteSpace($AppVersion)) {
     $versionMatch = [regex]::Match($csprojText, "<Version>([^<]+)</Version>")
     $AppVersion = if ($versionMatch.Success) { $versionMatch.Groups[1].Value.Trim() } else { $null }
     if ([string]::IsNullOrWhiteSpace($AppVersion)) {
-        Write-Warning "Versi <Version> tidak ditemukan di $csproj, memakai 1.0.1 untuk nama arsip."
-        $AppVersion = "1.0.1"
+        throw "Tag <Version> tidak ditemukan atau kosong di $csproj."
     }
 }
-$PortableZipName = "TerminalBeautifier-v$AppVersion-windows-x64-portable.zip"
+$PortableZipName = "TerminalBeautifier-v$AppVersion-win-x64-portable.zip"
 $PortableZip = Join-Path $DistDir $PortableZipName
 
 if (Test-Path $PortableStageDir) {
@@ -925,6 +931,10 @@ try {
 
     $portableSizeMB = [math]::Round((Get-Item $PortableZip).Length / 1MB, 2)
     Write-Host "Arsip portable berhasil dibuat ($portableSizeMB MB): $PortableZip" -ForegroundColor Green
+    $zipHash = (Get-FileHash -LiteralPath $PortableZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $zipShaPath = "$PortableZip.sha256"
+    [System.IO.File]::WriteAllText($zipShaPath, "$zipHash  $PortableZipName`n", $utf8NoBomSha)
+    Write-Host "SHA-256 dibuat: $zipShaPath" -ForegroundColor Green
 }
 finally {
     if (Test-Path $PortableStageDir) {

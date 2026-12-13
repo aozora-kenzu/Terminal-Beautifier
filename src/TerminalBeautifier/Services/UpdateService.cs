@@ -3,6 +3,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -16,7 +17,8 @@ public sealed record UpdateCheckResult(
     string? AssetName,
     string? ReleaseUrl,
     string StatusMessage,
-    bool IsError = false);
+    bool IsError = false,
+    string? ExpectedSha256 = null);
 
 public sealed class UpdateService
 {
@@ -28,6 +30,7 @@ public sealed class UpdateService
     public const string EmailAddress = "aozora@botsec.dev";
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/aozora-kenzu/Terminal-Beautifier/releases/latest";
 
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly HttpClient SharedHttpClient = CreateHttpClient();
 
     private static HttpClient CreateHttpClient()
@@ -102,8 +105,10 @@ public sealed class UpdateService
 
         string? preferredUrl = null;
         string? preferredName = null;
+        string? preferredSha256 = null;
         string? fallbackUrl = null;
         string? fallbackName = null;
+        string? fallbackSha256 = null;
 
         if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
         {
@@ -111,6 +116,11 @@ public sealed class UpdateService
             {
                 var name = asset.TryGetProperty("name", out var n) ? n.GetString() : null;
                 var dl = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+                var rawDigest = asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String
+                    ? d.GetString()
+                    : null;
+                var sha256 = ParseSha256Digest(rawDigest);
+
                 if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(dl)) continue;
                 if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
 
@@ -118,16 +128,22 @@ public sealed class UpdateService
                 {
                     preferredUrl = dl;
                     preferredName = name;
+                    preferredSha256 = sha256;
                     break;
                 }
 
-                fallbackUrl ??= dl;
-                fallbackName ??= name;
+                if (fallbackUrl is null)
+                {
+                    fallbackUrl = dl;
+                    fallbackName = name;
+                    fallbackSha256 = sha256;
+                }
             }
         }
 
         var chosenUrl = preferredUrl ?? fallbackUrl;
         var chosenName = preferredName ?? fallbackName;
+        var chosenSha256 = preferredUrl is not null ? preferredSha256 : fallbackSha256;
 
         if (CompareSemVer(latestVersion, currentVersion) > 0)
         {
@@ -142,7 +158,8 @@ public sealed class UpdateService
                 AssetName: chosenName,
                 ReleaseUrl: htmlUrl,
                 StatusMessage: msg,
-                IsError: false);
+                IsError: false,
+                ExpectedSha256: chosenUrl is not null ? chosenSha256 : null);
         }
 
         return new UpdateCheckResult(
@@ -160,11 +177,18 @@ public sealed class UpdateService
         string downloadUrl,
         string currentExePath,
         IProgress<int>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? expectedSha256 = null)
     {
         if (string.IsNullOrWhiteSpace(currentExePath) || !currentExePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Self-update is only supported when running from the packaged .exe binary.");
+        }
+
+        var exeDir = Path.GetDirectoryName(currentExePath);
+        if (string.IsNullOrWhiteSpace(exeDir) || !IsDirectoryWritable(exeDir))
+        {
+            throw new InvalidOperationException($"Cannot update in place because the application folder is read-only: {exeDir}");
         }
 
         var stagedPath = currentExePath + ".update.tmp";
@@ -173,58 +197,99 @@ public sealed class UpdateService
             File.Delete(stagedPath);
         }
 
-        using var response = await SharedHttpClient.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-
-        var totalBytes = response.Content.Headers.ContentLength ?? -1L;
-        await using (var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-        await using (var localStream = new FileStream(stagedPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+        try
         {
-            var buffer = new byte[81920];
+            using var response = await SharedHttpClient.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+
+            var totalBytes = response.Content.Headers.ContentLength ?? -1L;
             long totalRead = 0;
-            int read;
-            while ((read = await remoteStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+
+            await using (var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+            await using (var localStream = new FileStream(stagedPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
             {
-                await localStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                totalRead += read;
-                if (totalBytes > 0)
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await remoteStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
                 {
-                    var pct = (int)Math.Clamp((totalRead * 100L) / totalBytes, 0, 100);
-                    progress?.Report(pct);
+                    await localStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    totalRead += read;
+                    if (totalBytes > 0)
+                    {
+                        var pct = (int)Math.Clamp((totalRead * 100L) / totalBytes, 0, 100);
+                        progress?.Report(pct);
+                    }
                 }
             }
-        }
 
-        // Validate Windows PE executable header ("MZ")
-        var header = new byte[2];
-        await using (var verifyStream = File.OpenRead(stagedPath))
-        {
-            if (verifyStream.Length < 1024 || await verifyStream.ReadAsync(header, cancellationToken).ConfigureAwait(false) < 2 ||
-                header[0] != (byte)'M' || header[1] != (byte)'Z')
+            if (totalBytes > 0 && totalRead != totalBytes)
             {
-                File.Delete(stagedPath);
-                throw new InvalidOperationException("Downloaded update file is not a valid Windows executable.");
+                throw new InvalidOperationException(
+                    $"Downloaded update file is incomplete ({totalRead} of {totalBytes} bytes received). Please try again.");
             }
-        }
 
-        progress?.Report(100);
-        return stagedPath;
+            // Validasi header Windows PE ("MZ") dan digest SHA-256 (jika tersedia dari GitHub Release)
+            var header = new byte[2];
+            await using (var verifyStream = File.OpenRead(stagedPath))
+            {
+                if (verifyStream.Length < 1024 || await verifyStream.ReadAsync(header, cancellationToken).ConfigureAwait(false) < 2 ||
+                    header[0] != (byte)'M' || header[1] != (byte)'Z')
+                {
+                    throw new InvalidOperationException("Downloaded update file is not a valid Windows executable.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(expectedSha256))
+                {
+                    verifyStream.Position = 0;
+                    var hashBytes = await SHA256.HashDataAsync(verifyStream, cancellationToken).ConfigureAwait(false);
+                    var actualSha256 = Convert.ToHexString(hashBytes).ToLowerInvariant();
+                    var normalizedExpected = ParseSha256Digest(expectedSha256);
+                    if (normalizedExpected is null || !string.Equals(actualSha256, normalizedExpected, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException(
+                            "Downloaded update failed SHA-256 integrity verification. Aborting update.");
+                    }
+                }
+            }
+
+            progress?.Report(100);
+            return stagedPath;
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(stagedPath)) File.Delete(stagedPath);
+            }
+            catch
+            {
+                // Abaikan error saat membersihkan file sementara yang gagal
+            }
+            throw;
+        }
     }
 
     public static string BuildUpdaterScript(int currentPid, string currentExePath, string stagedExePath)
     {
+        var safeOldExe = EscapeBatchValue(currentExePath, nameof(currentExePath));
+        var safeNewExe = EscapeBatchValue(stagedExePath, nameof(stagedExePath));
+
         return string.Join("\r\n",
         [
             "@echo off",
+            "chcp 65001 >NUL",
             "setlocal",
             $"set \"TARGET_PID={currentPid}\"",
-            $"set \"OLD_EXE={currentExePath}\"",
-            $"set \"NEW_EXE={stagedExePath}\"",
+            $"set \"OLD_EXE={safeOldExe}\"",
+            $"set \"NEW_EXE={safeNewExe}\"",
             "",
+            "set /a WAIT_RETRIES=0",
             ":wait_exit",
             "tasklist /FI \"PID eq %TARGET_PID%\" 2>NUL | find /I \"%TARGET_PID%\" >NUL",
             "if not errorlevel 1 (",
+            "    set /a WAIT_RETRIES+=1",
+            "    if %WAIT_RETRIES% GEQ 30 goto end_fail",
             "    timeout /t 1 /nobreak >NUL",
             "    goto wait_exit",
             ")",
@@ -250,7 +315,7 @@ public sealed class UpdateService
         var pid = Environment.ProcessId;
         var scriptPath = Path.Combine(Path.GetTempPath(), $"TerminalBeautifier_Updater_{pid}.cmd");
         var scriptContent = BuildUpdaterScript(pid, currentExePath, stagedExePath);
-        File.WriteAllText(scriptPath, scriptContent, Encoding.ASCII);
+        File.WriteAllText(scriptPath, scriptContent, Utf8NoBom);
 
         var psi = new ProcessStartInfo
         {
@@ -272,6 +337,56 @@ public sealed class UpdateService
             if (va[i] != vb[i]) return va[i].CompareTo(vb[i]);
         }
         return 0;
+    }
+
+    private static string? ParseSha256Digest(string? digest)
+    {
+        if (string.IsNullOrWhiteSpace(digest)) return null;
+        var trimmed = digest.Trim();
+        if (trimmed.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed["sha256:".Length..].Trim();
+        }
+        if (trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit))
+        {
+            return trimmed.ToLowerInvariant();
+        }
+        return null;
+    }
+
+    private static string EscapeBatchValue(string path, string paramName)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new ArgumentException("Executable path cannot be empty.", paramName);
+        }
+
+        if (path.IndexOfAny(['\r', '\n', '"']) >= 0)
+        {
+            throw new ArgumentException("Executable path contains unsupported characters for updater script.", paramName);
+        }
+
+        // Di file batch, karakter '%' harus digandakan menjadi '%%' agar tidak diekspansi sebagai variabel env
+        return path.Replace("%", "%%", StringComparison.Ordinal);
+    }
+
+    private static bool IsDirectoryWritable(string dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return false;
+        var probe = Path.Combine(dir, $".tb_update_probe_{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (File.Create(probe)) { }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            try { if (File.Exists(probe)) File.Delete(probe); } catch { }
+        }
     }
 
     private static string? NormalizeVersion(string? raw)

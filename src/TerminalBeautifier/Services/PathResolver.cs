@@ -4,6 +4,8 @@ namespace TerminalBeautifier.Services;
 
 public sealed class PathResolver
 {
+    public const string DefaultTerminalIconsVersion = "0.11.0";
+
     public string UserProfile { get; }
     public string LocalAppData { get; }
     public string MyDocuments { get; }
@@ -106,14 +108,20 @@ public sealed class PathResolver
 
         Ps5Dir = Path.Combine(MyDocuments, "WindowsPowerShell");
         Ps5ProfilePath = Path.Combine(Ps5Dir, "Microsoft.PowerShell_profile.ps1");
-        Ps5TerminalIconsDir = Path.Combine(Ps5Dir, "Modules", "Terminal-Icons", "0.11.0");
+        Ps5TerminalIconsDir = GetPs5TerminalIconsDir(DefaultTerminalIconsVersion);
 
         Ps7Dir = Path.Combine(MyDocuments, "PowerShell");
         Ps7ProfilePath = Path.Combine(Ps7Dir, "Microsoft.PowerShell_profile.ps1");
-        Ps7TerminalIconsDir = Path.Combine(Ps7Dir, "Modules", "Terminal-Icons", "0.11.0");
+        Ps7TerminalIconsDir = GetPs7TerminalIconsDir(DefaultTerminalIconsVersion);
 
         UserFontsDir = Path.Combine(LocalAppData, "Microsoft", "Windows", "Fonts");
     }
+
+    public string GetPs5TerminalIconsDir(string version) =>
+        Path.Combine(Ps5Dir, "Modules", "Terminal-Icons", string.IsNullOrWhiteSpace(version) ? DefaultTerminalIconsVersion : version);
+
+    public string GetPs7TerminalIconsDir(string version) =>
+        Path.Combine(Ps7Dir, "Modules", "Terminal-Icons", string.IsNullOrWhiteSpace(version) ? DefaultTerminalIconsVersion : version);
 
     public string? ResolveWindowsTerminalSettingsPath(bool allowCreateStoreDefault = false)
     {

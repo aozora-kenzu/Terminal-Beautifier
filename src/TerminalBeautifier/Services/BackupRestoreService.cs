@@ -33,13 +33,21 @@ public sealed class BackupRestoreService
         _cmdConfigurator = cmdConfigurator;
     }
 
-    public bool HasBackup() => File.Exists(_paths.BackupManifestPath);
+    public bool HasBackup() => TryLoadManifest() is not null;
 
     public BackupManifest? TryLoadManifest()
     {
         if (!File.Exists(_paths.BackupManifestPath)) return null;
-        var json = File.ReadAllText(_paths.BackupManifestPath, Encoding.UTF8);
-        return JsonSerializer.Deserialize<BackupManifest>(json);
+        try
+        {
+            var json = File.ReadAllText(_paths.BackupManifestPath, Encoding.UTF8);
+            return JsonSerializer.Deserialize<BackupManifest>(json);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // Jangan gagalkan startup jika manifest.json korup atau tidak terbaca
+            return null;
+        }
     }
 
     public BackupManifest EnsureInitialBackup(Action<string> log) =>
@@ -48,54 +56,88 @@ public sealed class BackupRestoreService
     public BackupManifest CreateOrRefreshBackup(bool overwriteExisting, Action<string> log)
     {
         var existing = TryLoadManifest();
-        if (existing is not null)
+        if (existing is not null && !overwriteExisting)
         {
-            if (!overwriteExisting)
-            {
-                log($"Initial backup already exists ({existing.CreatedAtIso}); preserving original snapshot.");
-                return existing;
-            }
-
-            if (Directory.Exists(_paths.BackupDir))
-            {
-                Directory.Delete(_paths.BackupDir, recursive: true);
-            }
-            log("Previous backup cleared; creating a fresh snapshot of current configuration...");
+            log($"Initial backup already exists ({existing.CreatedAtIso}); preserving original snapshot.");
+            return existing;
         }
 
-        Directory.CreateDirectory(_paths.BackupDir);
-        var manifest = new BackupManifest
+        // Pindahkan backup lama ke folder sementara agar jika snapshot baru gagal,
+        // backup lama bisa dipulihkan kembali tanpa kehilangan data.
+        string? previousBackupTempDir = null;
+        if (Directory.Exists(_paths.BackupDir))
         {
-            CreatedAtIso = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz")
-        };
-
-        var candidateTargets = new List<(string Key, string? Path)>
-        {
-            ("starship.toml", _paths.StarshipConfigPath),
-            ("ps5_profile.ps1", _paths.Ps5ProfilePath),
-            ("ps7_profile.ps1", _paths.Ps7ProfilePath),
-            ("clink_starship.lua", _paths.ClinkStarshipLuaPath),
-            ("clink_eza.lua", _paths.ClinkEzaLuaPath),
-            ("wt_settings.json", _paths.ResolveWindowsTerminalSettingsPath(allowCreateStoreDefault: false))
-        };
-
-        foreach (var (key, targetPath) in candidateTargets)
-        {
-            if (string.IsNullOrEmpty(targetPath)) continue;
-            SnapshotFile(manifest, key, targetPath);
+            var parent = Path.GetDirectoryName(_paths.BackupDir)!;
+            previousBackupTempDir = Path.Combine(parent, $"initial.old.{Guid.NewGuid():N}");
+            Directory.Move(_paths.BackupDir, previousBackupTempDir);
+            if (existing is not null)
+            {
+                log("Previous backup staged for replacement; creating a fresh snapshot of current configuration...");
+            }
         }
 
-        var autoRun = _system.GetHkcuString(CmdConfigurator.CommandProcessorSubKey, "AutoRun");
-        manifest.HadAutoRunValue = autoRun is not null;
-        manifest.OriginalAutoRunValue = autoRun;
+        try
+        {
+            Directory.CreateDirectory(_paths.BackupDir);
+            var manifest = new BackupManifest
+            {
+                CreatedAtIso = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz")
+            };
 
-        var psPolicy = _system.GetHkcuString(@"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell", "ExecutionPolicy");
-        manifest.HadPs5ExecutionPolicy = psPolicy is not null;
-        manifest.OriginalPs5ExecutionPolicy = psPolicy;
+            var candidateTargets = new List<(string Key, string? Path)>
+            {
+                ("starship.toml", _paths.StarshipConfigPath),
+                ("ps5_profile.ps1", _paths.Ps5ProfilePath),
+                ("ps7_profile.ps1", _paths.Ps7ProfilePath),
+                ("clink_starship.lua", _paths.ClinkStarshipLuaPath),
+                ("clink_eza.lua", _paths.ClinkEzaLuaPath),
+                ("wt_settings.json", _paths.ResolveWindowsTerminalSettingsPath(allowCreateStoreDefault: false))
+            };
 
-        SaveManifest(manifest);
-        log($"Backup created at {_paths.BackupDir}");
-        return manifest;
+            foreach (var (key, targetPath) in candidateTargets)
+            {
+                if (string.IsNullOrEmpty(targetPath)) continue;
+                SnapshotFile(manifest, key, targetPath);
+            }
+
+            var autoRun = _system.GetHkcuString(CmdConfigurator.CommandProcessorSubKey, "AutoRun");
+            manifest.HadAutoRunValue = autoRun is not null;
+            manifest.OriginalAutoRunValue = autoRun;
+
+            var psPolicy = _system.GetHkcuString(@"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell", "ExecutionPolicy");
+            manifest.HadPs5ExecutionPolicy = psPolicy is not null;
+            manifest.OriginalPs5ExecutionPolicy = psPolicy;
+
+            SaveManifest(manifest);
+
+            if (!string.IsNullOrEmpty(previousBackupTempDir) && Directory.Exists(previousBackupTempDir))
+            {
+                TryDeleteDirectory(previousBackupTempDir, _ => { });
+            }
+
+            log($"Backup created at {_paths.BackupDir}");
+            return manifest;
+        }
+        catch
+        {
+            // Rollback ke backup lama jika pembuatan snapshot baru gagal di tengah jalan
+            if (!string.IsNullOrEmpty(previousBackupTempDir) && Directory.Exists(previousBackupTempDir))
+            {
+                try
+                {
+                    if (Directory.Exists(_paths.BackupDir))
+                    {
+                        Directory.Delete(_paths.BackupDir, recursive: true);
+                    }
+                    Directory.Move(previousBackupTempDir, _paths.BackupDir);
+                }
+                catch
+                {
+                    // Abaikan error rollback agar exception asli tetap diteruskan
+                }
+            }
+            throw;
+        }
     }
 
     public void EnsureFileSnapshotted(BackupManifest manifest, string key, string targetPath)
@@ -159,6 +201,7 @@ public sealed class BackupRestoreService
         }
         TryDeleteDirectory(_paths.BinDir, log);
         TryDeleteDirectory(_paths.ClinkBinDir, log);
+        TryDeleteDirectory(_paths.CacheDir, log);
 
         // Clean up empty backup folders and empty data\ folder (never touch AppFolder)
         TryDeleteDirectory(_paths.BackupDir, _ => { });

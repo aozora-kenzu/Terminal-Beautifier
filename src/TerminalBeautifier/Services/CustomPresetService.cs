@@ -11,8 +11,18 @@ namespace TerminalBeautifier.Services;
 public sealed class CustomPresetService
 {
     private const int MaxTomlBytes = 512 * 1024;
+    private static readonly TimeSpan ValidateTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan PreviewTimeout = TimeSpan.FromSeconds(5);
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    private static readonly Regex TableHeaderRegex = new(
+        @"^\s*\[{1,2}\s*(.+?)\s*\]{1,2}\s*(?:#.*)?$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex RootCustomAssignmentRegex = new(
+        @"^\s*(?:""custom""|'custom'|custom)\s*(?:\.|=)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly HttpClient SharedHttpClient = CreateHttpClient();
 
@@ -30,7 +40,7 @@ public sealed class CustomPresetService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("TerminalBeautifier/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"TerminalBeautifier/{UpdateService.GetCurrentVersion()}");
         return client;
     }
 
@@ -62,18 +72,198 @@ public sealed class CustomPresetService
             }
         }
 
-        // Convert https://gist.github.com/{user}/{id} -> .../raw
+        // Convert https://gist.github.com/{user}/{id} -> .../raw (kecuali sudah mengandung segmen /raw)
         if (string.Equals(uri.Host, "gist.github.com", StringComparison.OrdinalIgnoreCase))
         {
-            var path = uri.AbsolutePath.TrimEnd('/');
-            if (!path.EndsWith("/raw", StringComparison.OrdinalIgnoreCase))
+            var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (!segments.Any(s => string.Equals(s, "raw", StringComparison.OrdinalIgnoreCase)))
             {
+                var path = uri.AbsolutePath.TrimEnd('/');
                 var builder = new UriBuilder(uri) { Path = path + "/raw", Query = string.Empty };
                 return builder.Uri.ToString();
             }
         }
 
         return uri.ToString();
+    }
+
+    /// <summary>
+    /// Memeriksa apakah TOML mengandung definisi modul [custom.*] yang dapat
+    /// mengeksekusi perintah shell saat Starship merender prompt.
+    /// </summary>
+    public static bool ContainsCustomModules(string tomlContent)
+    {
+        if (string.IsNullOrWhiteSpace(tomlContent)) return false;
+        SanitizeTomlForPreviewInternal(tomlContent, out var foundCustom);
+        return foundCustom;
+    }
+
+    /// <summary>
+    /// Menghapus seluruh bagian [custom] / [custom.*] sebelum menjalankan
+    /// `starship prompt` untuk preview agar preset dari pihak ketiga tidak
+    /// mengeksekusi perintah shell arbitrer.
+    /// </summary>
+    public static string SanitizeTomlForPreview(string tomlContent) =>
+        SanitizeTomlForPreviewInternal(tomlContent, out _);
+
+    private static string SanitizeTomlForPreviewInternal(string tomlContent, out bool foundCustom)
+    {
+        foundCustom = false;
+        if (string.IsNullOrEmpty(tomlContent))
+        {
+            return string.Empty;
+        }
+
+        var lines = tomlContent.Replace("\r\n", "\n").Split('\n');
+        var sb = new StringBuilder(tomlContent.Length);
+        var inRoot = true;
+        var skippingCustomTable = false;
+        string? multilineDelimiter = null;
+
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine;
+            if (multilineDelimiter is not null)
+            {
+                if (!skippingCustomTable)
+                {
+                    sb.Append(line).Append('\n');
+                }
+                UpdateMultilineState(line, ref multilineDelimiter);
+                continue;
+            }
+
+            var headerMatch = TableHeaderRegex.Match(line);
+            if (headerMatch.Success)
+            {
+                inRoot = false;
+                var tableSpec = headerMatch.Groups[1].Value.Trim();
+                if (IsCustomTablePath(tableSpec))
+                {
+                    foundCustom = true;
+                    skippingCustomTable = true;
+                    continue;
+                }
+
+                skippingCustomTable = false;
+                sb.Append(line).Append('\n');
+                continue;
+            }
+
+            if (skippingCustomTable)
+            {
+                UpdateMultilineState(line, ref multilineDelimiter);
+                continue;
+            }
+
+            if (inRoot && RootCustomAssignmentRegex.IsMatch(line))
+            {
+                foundCustom = true;
+                UpdateMultilineState(line, ref multilineDelimiter);
+                continue;
+            }
+
+            sb.Append(line).Append('\n');
+            UpdateMultilineState(line, ref multilineDelimiter);
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool IsCustomTablePath(string tableSpec)
+    {
+        if (string.IsNullOrWhiteSpace(tableSpec)) return false;
+
+        // Ambil segmen kunci pertama (mendukung quoted key seperti "custom".foo atau 'custom'.foo)
+        var s = tableSpec.Trim();
+        string firstKey;
+        if (s.StartsWith('"') || s.StartsWith('\''))
+        {
+            var quote = s[0];
+            var closeIdx = s.IndexOf(quote, 1);
+            if (closeIdx < 0) return false;
+            firstKey = s[1..closeIdx];
+        }
+        else
+        {
+            var dotIdx = s.IndexOf('.');
+            firstKey = (dotIdx >= 0 ? s[..dotIdx] : s).Trim();
+        }
+
+        return string.Equals(firstKey, "custom", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void UpdateMultilineState(string line, ref string? delimiter)
+    {
+        var i = 0;
+        while (i < line.Length)
+        {
+            if (delimiter is null)
+            {
+                if (line[i] == '#')
+                {
+                    // Komentar TOML di luar string
+                    return;
+                }
+
+                if (i + 2 < line.Length && line[i] == '"' && line[i + 1] == '"' && line[i + 2] == '"')
+                {
+                    delimiter = "\"\"\"";
+                    i += 3;
+                    continue;
+                }
+
+                if (i + 2 < line.Length && line[i] == '\'' && line[i + 1] == '\'' && line[i + 2] == '\'')
+                {
+                    delimiter = "'''";
+                    i += 3;
+                    continue;
+                }
+
+                // Lewati string satu baris agar tanda # atau """ di dalamnya tidak memicu salah deteksi
+                if (line[i] == '"')
+                {
+                    i++;
+                    while (i < line.Length)
+                    {
+                        if (line[i] == '\\') { i += 2; continue; }
+                        if (line[i] == '"') { i++; break; }
+                        i++;
+                    }
+                    continue;
+                }
+
+                if (line[i] == '\'')
+                {
+                    i++;
+                    while (i < line.Length && line[i] != '\'') i++;
+                    if (i < line.Length) i++;
+                    continue;
+                }
+
+                i++;
+            }
+            else
+            {
+                if (delimiter == "\"\"\"" && line[i] == '\\')
+                {
+                    i += 2;
+                    continue;
+                }
+
+                if (i + 2 < line.Length &&
+                    line[i] == delimiter[0] &&
+                    line[i + 1] == delimiter[1] &&
+                    line[i + 2] == delimiter[2])
+                {
+                    delimiter = null;
+                    i += 3;
+                    continue;
+                }
+
+                i++;
+            }
+        }
     }
 
     public async Task<string> DownloadTomlAsync(string url, CancellationToken cancellationToken = default)
@@ -92,14 +282,24 @@ public sealed class CustomPresetService
             throw new InvalidOperationException("Preset file exceeds the 512 KB size limit.");
         }
 
-        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        // Baca stream secara bertahap dengan batas ketat agar chunked response besar tidak memicu OOM
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var ms = new MemoryStream();
+        var buffer = new byte[16384];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (ms.Length + read > MaxTomlBytes)
+            {
+                throw new InvalidOperationException("Preset file exceeds the 512 KB size limit.");
+            }
+            ms.Write(buffer, 0, read);
+        }
+
+        var bytes = ms.ToArray();
         if (bytes.Length == 0)
         {
             throw new InvalidOperationException("Downloaded preset file is empty.");
-        }
-        if (bytes.Length > MaxTomlBytes)
-        {
-            throw new InvalidOperationException("Preset file exceeds the 512 KB size limit.");
         }
 
         var text = Encoding.UTF8.GetString(bytes);
@@ -125,7 +325,7 @@ public sealed class CustomPresetService
         try
         {
             await File.WriteAllTextAsync(tempToml, tomlContent, Utf8NoBom, cancellationToken).ConfigureAwait(false);
-            var res = await RunStarshipCommandAsync(starshipExe, "print-config", tempToml, cancellationToken)
+            var res = await RunStarshipCommandAsync(starshipExe, "print-config", tempToml, ValidateTimeout, cancellationToken)
                 .ConfigureAwait(false);
 
             var combined = (res.StandardError + "\n" + res.StandardOutput).Trim();
@@ -252,12 +452,19 @@ public sealed class CustomPresetService
             return [[new PreviewSegment("Preset TOML file not found.", "#CF494C")]];
         }
 
+        string? sanitizedTempPath = null;
         try
         {
+            var rawToml = await File.ReadAllTextAsync(tomlPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            var sanitizedToml = SanitizeTomlForPreviewInternal(rawToml, out var strippedCustomModules);
+
+            sanitizedTempPath = Path.Combine(Path.GetTempPath(), $"tb_preview_{Guid.NewGuid():N}.toml");
+            await File.WriteAllTextAsync(sanitizedTempPath, sanitizedToml, Utf8NoBom, cancellationToken).ConfigureAwait(false);
+
             var starshipExe = EnsureStarshipExecutable();
             var escapedPath = _paths.UserProfile.Replace("\"", "\\\"");
             var args = $"prompt --status=0 --cmd-duration=840 --path=\"{escapedPath}\"";
-            var res = await RunStarshipCommandAsync(starshipExe, args, tomlPath, cancellationToken)
+            var res = await RunStarshipCommandAsync(starshipExe, args, sanitizedTempPath, PreviewTimeout, cancellationToken)
                 .ConfigureAwait(false);
 
             if (res.ExitCode != 0 || string.IsNullOrEmpty(res.StandardOutput))
@@ -274,11 +481,24 @@ public sealed class CustomPresetService
                 parsed.Add([]);
             }
             parsed[^1].Add(new PreviewSegment("ls", "#EDF2F4"));
+
+            if (strippedCustomModules)
+            {
+                parsed.Add([new PreviewSegment("Note: [custom.*] shell commands are disabled in preview for safety.", "#E5C07B")]);
+            }
+
             return parsed;
         }
         catch
         {
             return [[new PreviewSegment("~/projects/app ❯ ", "#37E57B"), new PreviewSegment("ls", "#EDF2F4")]];
+        }
+        finally
+        {
+            if (!string.IsNullOrEmpty(sanitizedTempPath))
+            {
+                try { if (File.Exists(sanitizedTempPath)) File.Delete(sanitizedTempPath); } catch { }
+            }
         }
     }
 
@@ -309,7 +529,21 @@ public sealed class CustomPresetService
         var cached = Path.Combine(_paths.CacheDir, "starship.exe");
         if (!File.Exists(cached))
         {
-            File.WriteAllBytes(cached, _payload.ReadEntryBytes("bin/starship.exe"));
+            // Ekstrak ke file sementara unik lalu pindahkan secara atomik untuk menghindari race condition
+            var tempFile = Path.Combine(_paths.CacheDir, $"starship.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                File.WriteAllBytes(tempFile, _payload.ReadEntryBytes("bin/starship.exe"));
+                File.Move(tempFile, cached, overwrite: true);
+            }
+            catch (IOException) when (File.Exists(cached))
+            {
+                // Thread lain sudah mengekstrak file yang sama secara bersamaan
+            }
+            finally
+            {
+                try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+            }
         }
         return cached;
     }
@@ -318,6 +552,7 @@ public sealed class CustomPresetService
         string starshipExe,
         string arguments,
         string starshipConfigPath,
+        TimeSpan timeout,
         CancellationToken cancellationToken)
     {
         var psi = new ProcessStartInfo
@@ -333,17 +568,44 @@ public sealed class CustomPresetService
         };
         psi.Environment["STARSHIP_CONFIG"] = starshipConfigPath;
         psi.Environment["STARSHIP_SHELL"] = "cmd";
+        psi.Environment["STARSHIP_LOG"] = "error";
         psi.Environment["TERM"] = "xterm-256color";
         psi.Environment.Remove("NO_COLOR");
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(timeout);
 
         using var proc = new Process { StartInfo = psi };
         proc.Start();
 
-        var stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);
-        await Task.WhenAll(stdoutTask, stderrTask, proc.WaitForExitAsync(cancellationToken)).ConfigureAwait(false);
+        try
+        {
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+            var stderrTask = proc.StandardError.ReadToEndAsync(cts.Token);
+            await Task.WhenAll(stdoutTask, stderrTask, proc.WaitForExitAsync(cts.Token)).ConfigureAwait(false);
 
-        return new CommandResult(proc.ExitCode, await stdoutTask, await stderrTask);
+            return new CommandResult(proc.ExitCode, await stdoutTask, await stderrTask);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!proc.HasExited)
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Abaikan error saat menghentikan proses yang sudah keluar
+            }
+
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException($"Starship command timed out after {timeout.TotalSeconds:0} seconds.");
+            }
+            throw;
+        }
     }
 
     private List<CustomPresetRecord> LoadRecords()
