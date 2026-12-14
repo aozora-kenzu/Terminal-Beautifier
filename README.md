@@ -246,11 +246,12 @@ Terminal-Beautifier/
 
 ## Support & Links
 
-- **Developer:** AKZ Team (`aozora@botsec.dev`)
+- **Developer:** Aozora Kenzu
+- **Organization:** AKZ Team
+- **Email:** [aozora@botsec.dev](mailto:aozora@botsec.dev)
 - **Website:** [https://botsec.dev](https://botsec.dev)
 - **Telegram:** [@AozoraKZ](https://t.me/AozoraKZ)
 - **Repository:** [aozora-kenzu/Terminal-Beautifier](https://github.com/aozora-kenzu/Terminal-Beautifier)
-- **Releases & Updates:** [https://github.com/aozora-kenzu/Terminal-Beautifier/releases](https://github.com/aozora-kenzu/Terminal-Beautifier/releases)
 
 ---
 
