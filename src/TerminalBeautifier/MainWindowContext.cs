@@ -15,13 +15,15 @@ public sealed class MainWindowContext
         AppSettingsService settingsService,
         UpdateService updateService,
         FontFamily appFont,
-        bool screenshotMode)
+        bool screenshotMode,
+        FontFamily? previewFont = null)
     {
         Paths = paths;
         Orchestrator = orchestrator;
         SettingsService = settingsService;
         UpdateService = updateService;
         AppFont = appFont;
+        PreviewFont = previewFont ?? appFont;
         ScreenshotMode = screenshotMode;
     }
 
@@ -30,6 +32,7 @@ public sealed class MainWindowContext
     public AppSettingsService SettingsService { get; }
     public UpdateService UpdateService { get; }
     public FontFamily AppFont { get; }
+    public FontFamily PreviewFont { get; }
     public bool ScreenshotMode { get; }
 
     /// <summary>Tema yang sedang aktif. Diubah MainWindow saat ganti tema.</summary>

@@ -22,7 +22,7 @@ public partial class StatusHeaderView : UserControl
     /// </summary>
     public MainWindowContext Context { get; set; } = null!;
 
-    public void RefreshStatus(EnvironmentStatus status, string backupDir)
+    public void RefreshStatus(EnvironmentStatus status, string backupDir, string? fontName = null)
     {
         StatusPillsPanel.Children.Clear();
 
@@ -30,7 +30,10 @@ public partial class StatusHeaderView : UserControl
         AddStatusPill("PowerShell 5", status.HasPowerShell5);
         AddStatusPill("PowerShell 7", status.HasPowerShell7);
         AddStatusPill("CMD + Clink", status.HasClinkConfigured);
-        AddStatusPill("IoskeleyMono Font", status.HasFontInstalled);
+        AddStatusPill(
+            string.IsNullOrWhiteSpace(fontName) ? "Nerd Font" : fontName,
+            status.HasFontInstalled,
+            toolTip: "Selected terminal Nerd Font status");
         AddStatusPill(
             status.HasBackup ? "Backup Ready" : "No Backup",
             status.HasBackup,
@@ -49,29 +52,6 @@ public partial class StatusHeaderView : UserControl
         AddStatusPill("IoskeleyMono Font", true);
         AddStatusPill("Backup Ready", true);
     }
-
-    public void ShowToast(string message, bool isError = false)
-    {
-        ToastMessageText.Text = message;
-        if (isError)
-        {
-            ToastBanner.SetResourceReference(Border.BackgroundProperty, "ToastErrorBgBrush");
-            ToastBanner.SetResourceReference(Border.BorderBrushProperty, "ToastErrorBorderBrush");
-            ToastMessageText.SetResourceReference(TextBlock.ForegroundProperty, "RestoreFgBrush");
-        }
-        else
-        {
-            ToastBanner.SetResourceReference(Border.BackgroundProperty, "ToastSuccessBgBrush");
-            ToastBanner.SetResourceReference(Border.BorderBrushProperty, "ToastSuccessBorderBrush");
-            ToastMessageText.SetResourceReference(TextBlock.ForegroundProperty, "VersionPillFgBrush");
-        }
-        ToastBanner.Visibility = Visibility.Visible;
-    }
-
-    public void HideToast() => ToastBanner.Visibility = Visibility.Collapsed;
-
-    private void DismissToastBtn_Click(object sender, RoutedEventArgs e) =>
-        HideToast();
 
     private void AddStatusPill(string label, bool ok, bool neutralWhenFalse = false, string? toolTip = null)
     {

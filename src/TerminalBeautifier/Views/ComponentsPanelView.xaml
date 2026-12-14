@@ -17,6 +17,10 @@
             <CheckBox x:Name="ChkInstallFont"
                       IsChecked="True"
                       Content="Install Font (IoskeleyMono Nerd Font)" />
+            <ComboBox x:Name="FontComboBox"
+                      Margin="25,2,0,6"
+                      Height="28"
+                      SelectionChanged="FontComboBox_SelectionChanged" />
             <CheckBox x:Name="ChkPs5"
                       IsChecked="True"
                       Content="PowerShell 5 (Starship + Terminal-Icons + eza)" />

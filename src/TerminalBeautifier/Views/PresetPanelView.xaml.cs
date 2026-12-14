@@ -10,6 +10,9 @@ namespace TerminalBeautifier.Views;
 /// </summary>
 public partial class PresetPanelView : UserControl
 {
+    private readonly Dictionary<string, IReadOnlyList<IReadOnlyList<PreviewSegment>>> _livePreviewCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public PresetPanelView()
     {
         InitializeComponent();
@@ -24,6 +27,9 @@ public partial class PresetPanelView : UserControl
     /// <summary>Diminta saat tombol "+ Import" diklik.</summary>
     public event EventHandler? ImportRequested;
 
+    /// <summary>Diminta saat tombol "Edit" diklik (hanya preset custom).</summary>
+    public event EventHandler<StarshipPreset>? EditRequested;
+
     /// <summary>Diminta saat tombol "Delete" diklik (hanya preset custom).</summary>
     public event EventHandler<StarshipPreset>? DeleteRequested;
 
@@ -33,6 +39,7 @@ public partial class PresetPanelView : UserControl
 
     public void ReloadPresets(string? selectId = null)
     {
+        _livePreviewCache.Clear();
         var all = Context.Orchestrator.GetAllPresets();
         PresetListBox.ItemsSource = all;
 
@@ -51,6 +58,7 @@ public partial class PresetPanelView : UserControl
     {
         PresetListBox.IsEnabled = !busy;
         ImportPresetBtn.IsEnabled = !busy;
+        EditPresetBtn.IsEnabled = !busy;
         DeletePresetBtn.IsEnabled = !busy;
     }
 
@@ -58,16 +66,26 @@ public partial class PresetPanelView : UserControl
     {
         if (PresetListBox.SelectedItem is not StarshipPreset preset)
         {
+            EditPresetBtn.Visibility = Visibility.Collapsed;
             DeletePresetBtn.Visibility = Visibility.Collapsed;
             return;
         }
 
+        EditPresetBtn.Visibility = preset.IsCustom ? Visibility.Visible : Visibility.Collapsed;
         DeletePresetBtn.Visibility = preset.IsCustom ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_livePreviewCache.TryGetValue(preset.Id, out var cachedLines))
+        {
+            RenderPresetPreview(preset, cachedLines);
+            return;
+        }
+
         RenderPresetPreview(preset, preset.PreviewLines);
 
-        if (preset.IsCustom)
+        if (!Context.ScreenshotMode)
         {
-            var liveLines = await Context.Orchestrator.RenderCustomPreviewAsync(preset);
+            var liveLines = await Context.Orchestrator.RenderPresetPreviewAsync(preset);
+            _livePreviewCache[preset.Id] = liveLines;
             if (PresetListBox.SelectedItem is StarshipPreset current &&
                 string.Equals(current.Id, preset.Id, StringComparison.OrdinalIgnoreCase))
             {
@@ -90,7 +108,7 @@ public partial class PresetPanelView : UserControl
                 var tb = new TextBlock
                 {
                     Text = seg.Text,
-                    FontFamily = Context.AppFont,
+                    FontFamily = Context.PreviewFont,
                     FontSize = 11.5,
                     Foreground = UiHelpers.BrushFromHex(seg.ForegroundHex),
                     FontWeight = seg.IsBold ? FontWeights.Bold : FontWeights.Normal
@@ -115,6 +133,16 @@ public partial class PresetPanelView : UserControl
 
     private void ImportPresetBtn_Click(object sender, RoutedEventArgs e) =>
         ImportRequested?.Invoke(this, EventArgs.Empty);
+
+    private void EditPresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (PresetListBox.SelectedItem is not StarshipPreset preset || !preset.IsCustom)
+        {
+            return;
+        }
+
+        EditRequested?.Invoke(this, preset);
+    }
 
     private void DeletePresetBtn_Click(object sender, RoutedEventArgs e)
     {

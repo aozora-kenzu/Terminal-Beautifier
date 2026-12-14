@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-15
+
+Live Nerd Font previews, multi-font selector, custom TOML editor, and UI fixes
+
+### Added
+
+- **Multi-font Nerd Font selector & on-demand installer**: added `TerminalFontOption` catalog (`IoskeleyMono`, `JetBrainsMono`, `FiraCode`, `CaskaydiaCove`, `MesloLGS`, and `Hack` Nerd Fonts) in `ComponentsPanelView` with per-user HKCU installation, GitHub Releases download/caching on Apply, `AppSettings.SelectedFontId` persistence, and clean removal via **Restore**.
+- **Paste raw `.toml` in Import dialog**: added a multiline raw TOML editor and **Paste Clipboard** button in `ImportPresetOverlayView` alongside GitHub URL and local file import.
+- **Edit Custom Preset dialog**: added `EditPresetOverlayView` and a custom-only **Edit** button in `PresetPanelView` to modify and re-validate user-imported `.toml` presets while keeping built-in presets read-only.
+- **Floating top-center auto-dismiss toast**: replaced the inline toast banner in `StatusHeaderView` with a floating top-center toast in `MainWindow` that fades out automatically (pausing on mouse hover).
+- **Deprecated/unknown Starship key detection**: live preview now inspects ANSI-stripped `starship::config` `[WARN]` output and displays an amber warning note when imported TOML files use obsolete keys.
+
+### Fixed
+
+- **Vendored default & Windows-compatible presets**: checked `assets/presets/custom-default.toml` and Windows-compatible `assets/presets/jetpack.toml` (moving modules out of `right_format` into `format`) into the repository and updated `build.ps1`, `ci.yml`, and `release.yml` so releases never ship CI placeholders or empty `jetpack` prompts.
+- **Live ANSI previews & Nerd Font rendering**: enabled live `starship prompt` rendering for all built-in and custom presets inside a synthetic git/project workspace (`--cmd-duration=2400`), rendered previews with cached `IoskeleyMonoNerdFont-Regular.ttf`, added SGR reverse-video (`7`/`27`) support in `AnsiPromptParser`, and aligned fallback `PreviewLines` with actual TOML output.
+- **Strict TOML validation & Windows Terminal overrides**: stripped ANSI escapes before checking `[ERROR]` / parse errors in `CustomPresetService.ValidateTomlWithStarshipAsync`, cleared conflicting per-profile `colorScheme` and `font.face` overrides on PowerShell/CMD profiles in `WindowsTerminalConfigurator`, and updated Apply guidance to recommend restarting Windows Terminal.
+- **Preset list disabled appearance**: replaced `PresetListBox`'s default template in `PresetPanelView.xaml` to eliminate the white Aero flash when disabled during Apply.
+
 ## [1.0.4] - 2026-12-14
 
 Preserve preexisting data directories on restore and corrupt preset index

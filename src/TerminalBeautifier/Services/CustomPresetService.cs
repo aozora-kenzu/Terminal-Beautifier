@@ -24,6 +24,10 @@ public sealed class CustomPresetService
         @"^\s*(?:""custom""|'custom'|custom)\s*(?:\.|=)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly Regex AnsiEscapeRegex = new(
+        @"\x1B\[[0-9;]*[ -/]*[@-~]",
+        RegexOptions.Compiled);
+
     private static readonly HttpClient SharedHttpClient = CreateHttpClient();
 
     private readonly ISystemFacade _system;
@@ -328,12 +332,15 @@ public sealed class CustomPresetService
             var res = await RunStarshipCommandAsync(starshipExe, "print-config", tempToml, ValidateTimeout, cancellationToken)
                 .ConfigureAwait(false);
 
-            var combined = (res.StandardError + "\n" + res.StandardOutput).Trim();
+            var cleanStderr = StripAnsi(res.StandardError);
+            var combined = (cleanStderr + "\n" + res.StandardOutput).Trim();
             if (res.ExitCode != 0 ||
+                cleanStderr.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Unable to parse the config file", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Unable to parse config file", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("TOML parse error", StringComparison.OrdinalIgnoreCase))
             {
-                var detail = string.IsNullOrWhiteSpace(res.StandardError) ? combined : res.StandardError.Trim();
+                var detail = string.IsNullOrWhiteSpace(cleanStderr) ? combined : cleanStderr.Trim();
                 throw new InvalidOperationException($"Invalid Starship TOML file: {detail}");
             }
         }
@@ -452,6 +459,35 @@ public sealed class CustomPresetService
         SaveRecords(records);
     }
 
+    public async Task<StarshipPreset> UpdateCustomPresetAsync(
+        string id,
+        string displayName,
+        string tomlContent,
+        CancellationToken cancellationToken = default)
+    {
+        var records = LoadRecords();
+        var match = records.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            throw new InvalidOperationException("Only custom presets can be edited.");
+        }
+
+        var cleanToml = tomlContent.TrimStart('\uFEFF');
+        await ValidateTomlWithStarshipAsync(cleanToml, cancellationToken).ConfigureAwait(false);
+
+        Directory.CreateDirectory(_paths.CustomPresetsDir);
+        var fullPath = Path.Combine(_paths.CustomPresetsDir, match.TomlFileName);
+        await File.WriteAllTextAsync(fullPath, cleanToml, Utf8NoBom, cancellationToken).ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(displayName))
+        {
+            match.DisplayName = displayName.Trim();
+            SaveRecords(records);
+        }
+
+        return ToPreset(match);
+    }
+
     public async Task<IReadOnlyList<IReadOnlyList<PreviewSegment>>> RenderLivePreviewAsync(
         string tomlPath,
         CancellationToken cancellationToken = default)
@@ -461,29 +497,91 @@ public sealed class CustomPresetService
             return [[new PreviewSegment("Preset TOML file not found.", "#CF494C")]];
         }
 
-        string? sanitizedTempPath = null;
         try
         {
             var rawToml = await File.ReadAllTextAsync(tomlPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            return await RenderLivePreviewInternalAsync(rawToml, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            return [[new PreviewSegment("~/projects/app ❯ ", "#37E57B"), new PreviewSegment("ls", "#EDF2F4")]];
+        }
+    }
+
+    public async Task<IReadOnlyList<IReadOnlyList<PreviewSegment>>> RenderLivePreviewFromContentAsync(
+        string tomlContent,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(tomlContent))
+        {
+            return [[new PreviewSegment("~/projects/app ❯ ", "#37E57B"), new PreviewSegment("ls", "#EDF2F4")]];
+        }
+
+        try
+        {
+            return await RenderLivePreviewInternalAsync(tomlContent, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            return [[new PreviewSegment("~/projects/app ❯ ", "#37E57B"), new PreviewSegment("ls", "#EDF2F4")]];
+        }
+    }
+
+    private async Task<IReadOnlyList<IReadOnlyList<PreviewSegment>>> RenderLivePreviewInternalAsync(
+        string rawToml,
+        CancellationToken cancellationToken)
+    {
+        string? sanitizedTempPath = null;
+        try
+        {
             var sanitizedToml = SanitizeTomlForPreviewInternal(rawToml, out var strippedCustomModules);
 
             sanitizedTempPath = Path.Combine(Path.GetTempPath(), $"tb_preview_{Guid.NewGuid():N}.toml");
             await File.WriteAllTextAsync(sanitizedTempPath, sanitizedToml, Utf8NoBom, cancellationToken).ConfigureAwait(false);
 
             var starshipExe = EnsureStarshipExecutable();
-            var escapedPath = _paths.UserProfile.Replace("\"", "\\\"");
-            var args = $"prompt --status=0 --cmd-duration=840 --path=\"{escapedPath}\"";
-            var res = await RunStarshipCommandAsync(starshipExe, args, sanitizedTempPath, PreviewTimeout, cancellationToken)
+            var previewProjectDir = EnsurePreviewProjectDir();
+            var escapedPath = previewProjectDir.Replace("\"", "\\\"");
+            var args = $"prompt --status=0 --cmd-duration=2400 --path=\"{escapedPath}\"";
+            var res = await RunStarshipCommandAsync(
+                    starshipExe,
+                    args,
+                    sanitizedTempPath,
+                    PreviewTimeout,
+                    cancellationToken,
+                    workingDirectory: previewProjectDir,
+                    starshipLogLevel: "warn")
                 .ConfigureAwait(false);
+
+            var cleanStderr = StripAnsi(res.StandardError);
+            var hasConfigError = cleanStderr.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase) ||
+                                 cleanStderr.Contains("Unable to parse", StringComparison.OrdinalIgnoreCase);
+
+            var configWarnings = cleanStderr
+                .Replace("\r\n", "\n")
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(l => l.Contains("[WARN]", StringComparison.OrdinalIgnoreCase) &&
+                            l.Contains("starship::config", StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
             if (res.ExitCode != 0 || string.IsNullOrEmpty(res.StandardOutput))
             {
+                if (hasConfigError)
+                {
+                    return [[new PreviewSegment("Warning: Starship reported a config error in this TOML.", "#CF494C")]];
+                }
                 return [[new PreviewSegment("~/projects/app ❯ ", "#37E57B"), new PreviewSegment("ls", "#EDF2F4")]];
             }
 
             var parsed = AnsiPromptParser.Parse(res.StandardOutput, "#BAB7B6")
                 .Select(line => line.ToList())
                 .ToList();
+
+            // Pangkas baris kosong di awal akibat add_newline = true agar preview tetap ringkas
+            while (parsed.Count > 1 && parsed[0].All(s => string.IsNullOrWhiteSpace(s.Text)))
+            {
+                parsed.RemoveAt(0);
+            }
 
             if (parsed.Count == 0)
             {
@@ -496,11 +594,26 @@ public sealed class CustomPresetService
                 parsed.Add([new PreviewSegment("Note: [custom.*] shell commands are disabled in preview for safety.", "#E5C07B")]);
             }
 
+            if (hasConfigError)
+            {
+                parsed.Add([new PreviewSegment("Warning: Starship reported a config error in this TOML.", "#CF494C")]);
+            }
+            else if (configWarnings.Count > 0)
+            {
+                var firstSummary = configWarnings[0];
+                const string prefix = "[WARN] - (starship::config):";
+                var prefixIdx = firstSummary.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+                if (prefixIdx >= 0)
+                {
+                    firstSummary = firstSummary[(prefixIdx + prefix.Length)..].Trim();
+                }
+
+                parsed.Add([new PreviewSegment(
+                    $"Warning: {configWarnings.Count} deprecated/unknown Starship config key(s) detected (e.g. {Truncate(firstSummary, 72)}).",
+                    "#E5C07B")]);
+            }
+
             return parsed;
-        }
-        catch
-        {
-            return [[new PreviewSegment("~/projects/app ❯ ", "#37E57B"), new PreviewSegment("ls", "#EDF2F4")]];
         }
         finally
         {
@@ -509,6 +622,40 @@ public sealed class CustomPresetService
                 try { if (File.Exists(sanitizedTempPath)) File.Delete(sanitizedTempPath); } catch { }
             }
         }
+    }
+
+    private string EnsurePreviewProjectDir()
+    {
+        var previewDir = Path.Combine(_paths.CacheDir, "preview-project");
+        var gitDir = Path.Combine(previewDir, ".git");
+        Directory.CreateDirectory(Path.Combine(gitDir, "objects"));
+        Directory.CreateDirectory(Path.Combine(gitDir, "refs", "heads"));
+
+        var headPath = Path.Combine(gitDir, "HEAD");
+        if (!File.Exists(headPath))
+        {
+            File.WriteAllText(headPath, "ref: refs/heads/main\n", Utf8NoBom);
+        }
+
+        var configPath = Path.Combine(gitDir, "config");
+        if (!File.Exists(configPath))
+        {
+            File.WriteAllText(configPath, "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n", Utf8NoBom);
+        }
+
+        var pkgPath = Path.Combine(previewDir, "package.json");
+        if (!File.Exists(pkgPath))
+        {
+            File.WriteAllText(pkgPath, "{\"name\":\"app\",\"version\":\"1.0.0\"}\n", Utf8NoBom);
+        }
+
+        var pyprojectPath = Path.Combine(previewDir, "pyproject.toml");
+        if (!File.Exists(pyprojectPath))
+        {
+            File.WriteAllText(pyprojectPath, "[project]\nname = \"app\"\n", Utf8NoBom);
+        }
+
+        return previewDir;
     }
 
     private StarshipPreset ToPreset(CustomPresetRecord rec)
@@ -562,7 +709,9 @@ public sealed class CustomPresetService
         string arguments,
         string starshipConfigPath,
         TimeSpan timeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? workingDirectory = null,
+        string starshipLogLevel = "error")
     {
         var psi = new ProcessStartInfo
         {
@@ -575,9 +724,13 @@ public sealed class CustomPresetService
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        if (!string.IsNullOrWhiteSpace(workingDirectory) && Directory.Exists(workingDirectory))
+        {
+            psi.WorkingDirectory = workingDirectory;
+        }
         psi.Environment["STARSHIP_CONFIG"] = starshipConfigPath;
         psi.Environment["STARSHIP_SHELL"] = "cmd";
-        psi.Environment["STARSHIP_LOG"] = "error";
+        psi.Environment["STARSHIP_LOG"] = starshipLogLevel;
         psi.Environment["TERM"] = "xterm-256color";
         psi.Environment.Remove("NO_COLOR");
 
@@ -685,6 +838,9 @@ public sealed class CustomPresetService
         }
         return candidate;
     }
+
+    private static string StripAnsi(string s) =>
+        string.IsNullOrEmpty(s) ? string.Empty : AnsiEscapeRegex.Replace(s, string.Empty);
 
     private static string Truncate(string s, int max) =>
         s.Length <= max ? s : s[..(max - 1)] + "…";

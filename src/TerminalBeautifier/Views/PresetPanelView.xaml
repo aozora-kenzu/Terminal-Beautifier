@@ -30,6 +30,18 @@
                                Margin="0,2,0,0" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="EditPresetBtn"
+                            Content="Edit"
+                            ToolTip="Edit selected custom preset (.toml)"
+                            Visibility="Collapsed"
+                            Click="EditPresetBtn_Click"
+                            Style="{StaticResource BaseActionButton}"
+                            Background="{DynamicResource BgSubtleBrush}"
+                            BorderBrush="{DynamicResource BorderStrongBrush}"
+                            Foreground="{DynamicResource InkPrimaryBrush}"
+                            Padding="9,4"
+                            FontSize="11"
+                            Margin="0,0,6,0" />
                     <Button x:Name="DeletePresetBtn"
                             Content="Delete"
                             ToolTip="Delete selected custom preset"
@@ -62,6 +74,24 @@
                      BorderThickness="0"
                      Padding="0,0,4,0"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.Template>
+                    <ControlTemplate TargetType="ListBox">
+                        <Border x:Name="Bd"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                SnapsToDevicePixels="True">
+                            <ScrollViewer Focusable="False"
+                                          Padding="{TemplateBinding Padding}">
+                                <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                            </ScrollViewer>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.65" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </ListBox.Template>
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Padding" Value="0" />

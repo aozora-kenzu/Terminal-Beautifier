@@ -99,19 +99,79 @@ public sealed class BeautifierOrchestrator
     public void DeleteCustomPreset(string presetId) =>
         _customPresets.DeleteCustomPreset(presetId);
 
-    public Task<IReadOnlyList<IReadOnlyList<PreviewSegment>>> RenderCustomPreviewAsync(
+    public Task<StarshipPreset> UpdateCustomPresetAsync(
+        string presetId,
+        string displayName,
+        string tomlContent,
+        CancellationToken cancellationToken = default) =>
+        _customPresets.UpdateCustomPresetAsync(presetId, displayName, tomlContent, cancellationToken);
+
+    public Task<IReadOnlyList<IReadOnlyList<PreviewSegment>>> RenderPresetPreviewAsync(
         StarshipPreset preset,
         CancellationToken cancellationToken = default)
     {
-        if (!preset.IsCustom || string.IsNullOrEmpty(preset.CustomTomlPath))
+        if (preset.IsCustom && !string.IsNullOrEmpty(preset.CustomTomlPath))
         {
-            return Task.FromResult(preset.PreviewLines);
+            return _customPresets.RenderLivePreviewAsync(preset.CustomTomlPath, cancellationToken);
         }
-        return _customPresets.RenderLivePreviewAsync(preset.CustomTomlPath, cancellationToken);
+
+        if (!string.IsNullOrEmpty(preset.ZipEntryPath))
+        {
+            try
+            {
+                var toml = _payload.ReadEntryUtf8(preset.ZipEntryPath);
+                return _customPresets.RenderLivePreviewFromContentAsync(toml, cancellationToken);
+            }
+            catch
+            {
+                return Task.FromResult(preset.PreviewLines);
+            }
+        }
+
+        return Task.FromResult(preset.PreviewLines);
     }
 
-    public EnvironmentStatus DetectStatus()
+    public Task<IReadOnlyList<IReadOnlyList<PreviewSegment>>> RenderCustomPreviewAsync(
+        StarshipPreset preset,
+        CancellationToken cancellationToken = default) =>
+        RenderPresetPreviewAsync(preset, cancellationToken);
+
+    public string? EnsurePreviewFontDirectory()
     {
+        try
+        {
+            Directory.CreateDirectory(_paths.CacheDir);
+            var fontPath = Path.Combine(_paths.CacheDir, "IoskeleyMonoNerdFont-Regular.ttf");
+            if (!File.Exists(fontPath))
+            {
+                var tempPath = Path.Combine(_paths.CacheDir, $"nerd-font.{Guid.NewGuid():N}.tmp");
+                try
+                {
+                    File.WriteAllBytes(tempPath, _payload.ReadEntryBytes("fonts/IoskeleyMonoNerdFont-Regular.ttf"));
+                    File.Move(tempPath, fontPath, overwrite: true);
+                }
+                catch (IOException) when (File.Exists(fontPath))
+                {
+                }
+                finally
+                {
+                    try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                }
+            }
+            return _paths.CacheDir;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public bool IsFontInstalled(TerminalFontOption font) =>
+        _fontInstaller.IsFontInstalled(font);
+
+    public EnvironmentStatus DetectStatus(string? selectedFontId = null)
+    {
+        var chosenFont = TerminalFontOption.GetById(selectedFontId);
         var wtPath = _paths.ResolveWindowsTerminalSettingsPath(allowCreateStoreDefault: false);
         var wtExe = _system.FindExecutableOnPath("wt.exe");
         var pwshExe = _system.FindExecutableOnPath("pwsh.exe");
@@ -135,7 +195,7 @@ public sealed class BeautifierOrchestrator
             HasClinkConfigured = _cmdConfigurator.IsClinkAlreadyActive(),
             HasStarshipInstalled = starshipPath is not null,
             HasEzaInstalled = ezaPath is not null,
-            HasFontInstalled = _fontInstaller.IsFontAlreadyInstalled(),
+            HasFontInstalled = _fontInstaller.IsFontInstalled(chosenFont),
             HasWinget = _winget.IsWingetAvailable(),
             HasBackup = manifest is not null,
             BackupTimestamp = manifest?.CreatedAtIso
@@ -183,10 +243,12 @@ public sealed class BeautifierOrchestrator
                 Log(25, "Preparing starship & eza binaries...");
                 EnsureCliBinaries(manifest, msg => Log(32, msg));
 
+                var chosenFont = TerminalFontOption.GetById(options.SelectedFontId);
                 if (options.InstallFont)
                 {
-                    Log(40, "Checking and installing IoskeleyMono Nerd Font...");
-                    _fontInstaller.Install(manifest, msg => Log(46, msg));
+                    Log(40, $"Checking and installing {chosenFont.FaceName}...");
+                    await _fontInstaller.InstallAsync(chosenFont, manifest, msg => Log(46, msg), cancellationToken)
+                        .ConfigureAwait(false);
                 }
 
                 var chosenPreset = ResolvePresetById(options.SelectedPresetId);
@@ -208,12 +270,12 @@ public sealed class BeautifierOrchestrator
 
                 if (options.ConfigureWindowsTerminal)
                 {
-                    Log(88, "Configuring Windows Terminal (Dimidium + IoskeleyMono Nerd Font)...");
+                    Log(88, $"Configuring Windows Terminal (Dimidium + {chosenFont.FaceName})...");
                     var ps7Available = _system.FindExecutableOnPath("pwsh.exe") is not null;
-                    _wtConfigurator.Configure(ps7Available, msg => Log(94, msg));
+                    _wtConfigurator.Configure(ps7Available, msg => Log(94, msg), chosenFont.FaceName);
                 }
 
-                Log(100, "Done! Open a new terminal tab to see the updated setup.");
+                Log(100, "Done! Restart Windows Terminal (close all tabs and reopen) to apply updated PATH and settings.");
             }
             finally
             {

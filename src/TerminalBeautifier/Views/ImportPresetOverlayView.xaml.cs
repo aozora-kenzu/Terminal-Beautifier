@@ -34,6 +34,7 @@ public partial class ImportPresetOverlayView : UserControl
     {
         ImportNameTextBox.Text = string.Empty;
         ImportUrlTextBox.Text = string.Empty;
+        ImportTomlTextBox.Text = string.Empty;
         _selectedLocalTomlPath = null;
         ImportLocalFileText.Text = "No local file selected";
         ImportErrorText.Visibility = Visibility.Collapsed;
@@ -54,8 +55,38 @@ public partial class ImportPresetOverlayView : UserControl
         if (!string.IsNullOrWhiteSpace(ImportUrlTextBox.Text))
         {
             _selectedLocalTomlPath = null;
+            if (!string.IsNullOrEmpty(ImportTomlTextBox.Text))
+            {
+                ImportTomlTextBox.Text = string.Empty;
+            }
             ImportLocalFileText.Text = "Using URL / path above";
         }
+    }
+
+    private void ImportTomlTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(ImportTomlTextBox.Text))
+        {
+            _selectedLocalTomlPath = null;
+            if (!string.IsNullOrEmpty(ImportUrlTextBox.Text))
+            {
+                ImportUrlTextBox.Text = string.Empty;
+            }
+            ImportLocalFileText.Text = "Using pasted .toml content";
+        }
+    }
+
+    private void ImportPasteClipboardBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Clipboard.ContainsText())
+        {
+            ImportErrorText.Text = "Clipboard does not contain text.";
+            ImportErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ImportTomlTextBox.Text = Clipboard.GetText();
+        ImportErrorText.Visibility = Visibility.Collapsed;
     }
 
     private void ImportBrowseBtn_Click(object sender, RoutedEventArgs e)
@@ -71,6 +102,7 @@ public partial class ImportPresetOverlayView : UserControl
         {
             _selectedLocalTomlPath = dialog.FileName;
             ImportUrlTextBox.Text = string.Empty;
+            ImportTomlTextBox.Text = string.Empty;
             ImportLocalFileText.Text = Path.GetFileName(dialog.FileName);
             ImportErrorText.Visibility = Visibility.Collapsed;
         }
@@ -79,11 +111,14 @@ public partial class ImportPresetOverlayView : UserControl
     private async void ImportSubmitBtn_Click(object sender, RoutedEventArgs e)
     {
         var urlOrPath = ImportUrlTextBox.Text.Trim();
+        var pastedToml = ImportTomlTextBox.Text;
         var name = ImportNameTextBox.Text.Trim();
 
-        if (string.IsNullOrWhiteSpace(urlOrPath) && string.IsNullOrWhiteSpace(_selectedLocalTomlPath))
+        if (string.IsNullOrWhiteSpace(urlOrPath) &&
+            string.IsNullOrWhiteSpace(_selectedLocalTomlPath) &&
+            string.IsNullOrWhiteSpace(pastedToml))
         {
-            ImportErrorText.Text = "Enter a GitHub / Raw URL (or local file path) or browse a .toml file first.";
+            ImportErrorText.Text = "Enter a GitHub / Raw URL, browse a .toml file, or paste raw .toml content first.";
             ImportErrorText.Visibility = Visibility.Visible;
             return;
         }
@@ -97,6 +132,11 @@ public partial class ImportPresetOverlayView : UserControl
             if (!string.IsNullOrWhiteSpace(_selectedLocalTomlPath))
             {
                 imported = await Context.Orchestrator.ImportCustomPresetFromFileAsync(name, _selectedLocalTomlPath);
+            }
+            else if (!string.IsNullOrWhiteSpace(pastedToml))
+            {
+                var effectiveName = string.IsNullOrWhiteSpace(name) ? "Pasted Custom Preset" : name;
+                imported = await Context.Orchestrator.ImportCustomPresetContentAsync(effectiveName, pastedToml, "Pasted TOML");
             }
             else if (File.Exists(urlOrPath))
             {
@@ -125,8 +165,10 @@ public partial class ImportPresetOverlayView : UserControl
         ImportSubmitBtn.IsEnabled = !busy;
         ImportCancelBtn.IsEnabled = !busy;
         ImportBrowseBtn.IsEnabled = !busy;
+        ImportPasteClipboardBtn.IsEnabled = !busy;
         ImportNameTextBox.IsEnabled = !busy;
         ImportUrlTextBox.IsEnabled = !busy;
+        ImportTomlTextBox.IsEnabled = !busy;
         ImportSubmitBtn.Content = busy ? "Validating..." : "Import & Validate";
     }
 

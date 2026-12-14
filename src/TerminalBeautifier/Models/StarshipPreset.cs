@@ -41,15 +41,15 @@ public sealed record StarshipPreset(
             [
                 [
                     new("╭╴", "#5C6370"),
-                    new("◆ dev ", "#16F4D0", IsBold: true),
+                    new("  dev ", "#16F4D0", IsBold: true),
                     new("via ", "#BAB7B6"),
-                    new("git:main ", "#F17F29", IsBold: true),
+                    new(" main ", "#F17F29", IsBold: true),
                     new("at ", "#BAB7B6"),
                     new("~/projects/app ", "#9FFFF5", IsBold: true),
                     new("took ", "#BAB7B6"),
-                    new("1.2s ", "#CE4257", IsBold: true),
+                    new(" 1.2s ", "#CE4257", IsBold: true),
                     new("via ", "#BAB7B6"),
-                    new(" node v22 ", "#26272A", "#A5E6BA")
+                    new("  22 ", "#26272A", "#A5E6BA")
                 ],
                 [
                     new("╰─", "#5C6370"),
@@ -61,23 +61,24 @@ public sealed record StarshipPreset(
         new(
             Id: "tokyo-night",
             DisplayName: "Tokyo Night",
-            Tagline: "Sharp neon blue-purple powerline segments",
-            Description: "Official Tokyo Night preset: crisp night-blue, slate, and violet powerline blocks tuned for high contrast on dark terminal backgrounds.",
+            Tagline: "Sharp neon blue-purple powerline caps",
+            Description: "Official Tokyo Night preset: crisp night-blue, slate, and violet rounded powerline segments tuned for dark terminal backgrounds.",
             ZipEntryPath: "presets/tokyo-night.toml",
             AccentHex: "#769FF0",
             PreviewLines:
             [
                 [
-                    new(" ⊞ ", "#E3E5E5", "#A3AED2"),
-                    new("", "#A3AED2", "#769FF0"),
-                    new(" ~/projects/app ", "#E3E5E5", "#769FF0", IsBold: true),
-                    new("", "#769FF0", "#394260"),
-                    new(" ⎇ main * ", "#769FF0", "#394260"),
-                    new("", "#394260", "#212736"),
-                    new(" node v22 ", "#769FF0", "#212736"),
-                    new("", "#212736", "#1D2230"),
-                    new(" 15:30 ", "#A0A9CB", "#1D2230"),
-                    new(" ", "#1D2230")
+                    new("░▒▓", "#A3AED2"),
+                    new("  ", "#E3E5E5", "#A3AED2"),
+                    new("", "#A3AED2", "#769FF0"),
+                    new(" ~/projects/app ", "#E3E5E5", "#769FF0"),
+                    new("", "#769FF0", "#394260"),
+                    new("  main ", "#769FF0", "#394260"),
+                    new("", "#394260", "#212736"),
+                    new("  v22 ", "#769FF0", "#212736"),
+                    new("", "#212736", "#1D2230"),
+                    new("  15:30 ", "#A0A9CB", "#1D2230"),
+                    new(" ", "#1D2230")
                 ],
                 [
                     new("❯ ", "#7AA2F7", IsBold: true),
@@ -89,24 +90,24 @@ public sealed record StarshipPreset(
             Id: "catppuccin-powerline",
             DisplayName: "Catppuccin Powerline",
             Tagline: "Warm pastel powerline inspired by Catppuccin Mocha",
-            Description: "Official Catppuccin Powerline preset: soothing pastel capsules (rose, peach, yellow, green, lavender) with rounded powerline caps.",
+            Description: "Official Catppuccin Powerline preset: soothing pastel capsules (rose, peach, yellow, green, lavender) with OS, git, runtime, and time.",
             ZipEntryPath: "presets/catppuccin-powerline.toml",
             AccentHex: "#CBA6F7",
             PreviewLines:
             [
                 [
                     new("", "#F38BA8"),
-                    new(" dev ", "#11111B", "#F38BA8", IsBold: true),
+                    new(" dev ", "#11111B", "#F38BA8"),
                     new("", "#F38BA8", "#FAB387"),
                     new(" ~/projects/app ", "#11111B", "#FAB387"),
                     new("", "#FAB387", "#F9E2AF"),
-                    new(" ⎇ main ", "#11111B", "#F9E2AF"),
+                    new("  main ", "#11111B", "#F9E2AF"),
                     new("", "#F9E2AF", "#A6E3A1"),
-                    new(" node v22 ", "#11111B", "#A6E3A1"),
-                    new(" ", "#A6E3A1")
-                ],
-                [
-                    new("❯ ", "#CBA6F7", IsBold: true),
+                    new("  v22 ", "#11111B", "#A6E3A1"),
+                    new("", "#A6E3A1", "#B4BEFE"),
+                    new("  15:30 ", "#11111B", "#B4BEFE"),
+                    new(" ", "#B4BEFE"),
+                    new("❯ ", "#A6E3A1", IsBold: true),
                     new("eza -l --icons", "#EDF2F4")
                 ]
             ]),
@@ -115,24 +116,26 @@ public sealed record StarshipPreset(
             Id: "gruvbox-rainbow",
             DisplayName: "Gruvbox Rainbow",
             Tagline: "Warm retro earth-tone powerline palette",
-            Description: "Official Gruvbox Rainbow preset: classic retro Gruvbox palette (orange, ochre, aqua, slate blue) with rounded powerline transitions.",
+            Description: "Official Gruvbox Rainbow preset: classic retro Gruvbox palette (orange, ochre, aqua, slate blue) with OS, git, runtime, and time.",
             ZipEntryPath: "presets/gruvbox-rainbow.toml",
             AccentHex: "#FE8019",
             PreviewLines:
             [
                 [
                     new("", "#D65D0E"),
-                    new(" dev ", "#FBF1C7", "#D65D0E", IsBold: true),
+                    new(" dev ", "#FBF1C7", "#D65D0E"),
                     new("", "#D65D0E", "#D79921"),
                     new(" ~/projects/app ", "#FBF1C7", "#D79921"),
                     new("", "#D79921", "#689D6A"),
-                    new(" ⎇ main ", "#FBF1C7", "#689D6A"),
+                    new("  main ", "#FBF1C7", "#689D6A"),
                     new("", "#689D6A", "#458588"),
-                    new(" py 3.14 ", "#FBF1C7", "#458588"),
-                    new(" ", "#458588")
+                    new("  3.14 ", "#FBF1C7", "#458588"),
+                    new("", "#458588", "#3C3836"),
+                    new("  15:30 ", "#FBF1C7", "#3C3836"),
+                    new(" ", "#3C3836")
                 ],
                 [
-                    new("❯ ", "#FE8019", IsBold: true),
+                    new(" ", "#98971A", IsBold: true),
                     new("pwsh", "#EDF2F4")
                 ]
             ]),
@@ -141,24 +144,23 @@ public sealed record StarshipPreset(
             Id: "pastel-powerline",
             DisplayName: "Pastel Powerline",
             Tagline: "Soft bright pastel powerline gradients",
-            Description: "Official Pastel Powerline preset: gentle plum, coral, apricot, and sky-blue powerline capsules for easy long-session readability.",
+            Description: "Official Pastel Powerline preset: 1-line plum, coral, apricot, sky-blue, and navy powerline segments ending with ♥ time.",
             ZipEntryPath: "presets/pastel-powerline.toml",
             AccentHex: "#F0A8D0",
             PreviewLines:
             [
                 [
                     new("", "#9A348E"),
-                    new(" dev ", "#FFFFFF", "#9A348E", IsBold: true),
+                    new("dev ", "#BAB7B6", "#9A348E"),
                     new("", "#9A348E", "#DA627D"),
-                    new(" ~/projects/app ", "#FFFFFF", "#DA627D"),
+                    new(" ~/projects/app ", "#BAB7B6", "#DA627D"),
                     new("", "#DA627D", "#FCA17D"),
-                    new(" ⎇ main ", "#1E1E2E", "#FCA17D"),
+                    new("  main ", "#1E1E2E", "#FCA17D"),
                     new("", "#FCA17D", "#86BBD8"),
-                    new(" node v22 ", "#1E1E2E", "#86BBD8"),
-                    new(" ", "#86BBD8")
-                ],
-                [
-                    new("❯ ", "#FCA17D", IsBold: true),
+                    new("  v22 ", "#1E1E2E", "#86BBD8"),
+                    new("", "#86BBD8", "#33658A"),
+                    new(" ♥ 15:30 ", "#BAB7B6", "#33658A"),
+                    new(" ", "#33658A"),
                     new("ll", "#EDF2F4")
                 ]
             ]),
@@ -167,24 +169,20 @@ public sealed record StarshipPreset(
             Id: "jetpack",
             DisplayName: "Jetpack",
             Tagline: "Compact 2-line, fast & structured layout",
-            Description: "Official Jetpack preset: crisp 2-line developer prompt separating directory/git status and runtime versions cleanly.",
+            Description: "Windows-compatible Jetpack preset: crisp 2-line prompt with directory, git state, runtimes, duration, time, and ◎ symbol.",
             ZipEntryPath: "presets/jetpack.toml",
             AccentHex: "#37E57B",
             PreviewLines:
             [
                 [
-                    new("╭─ ", "#6272A4"),
-                    new(" ~/projects/app ", "#8BE9FD", IsBold: true),
-                    new("on ", "#BAB7B6"),
-                    new("⎇ main ", "#FF79C6", IsBold: true),
-                    new("[!] ", "#FF5555", IsBold: true),
-                    new("via ", "#BAB7B6"),
-                    new("⬢ v22 ", "#50FA7B", IsBold: true),
-                    new("at 15:30", "#6272A4")
+                    new("⌂ ~/projects/app ", "#688DFD", IsBold: true),
+                    new("△ ", "#688DFD", IsBold: true),
+                    new("⎪◌◦⎥ ", "#688DFD", IsBold: true),
+                    new("◄ 2s ", "#BAB7B6"),
+                    new(" 15:30", "#817E7E")
                 ],
                 [
-                    new("╰─ ", "#6272A4"),
-                    new("❯ ", "#50FA7B", IsBold: true),
+                    new("◎ ", "#FCCD1A", IsBold: true),
                     new("dotnet --version", "#EDF2F4")
                 ]
             ]),

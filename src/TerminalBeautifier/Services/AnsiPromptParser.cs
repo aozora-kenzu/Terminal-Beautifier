@@ -23,12 +23,15 @@ public static class AnsiPromptParser
         var fg = defaultForegroundHex;
         string? bg = null;
         var bold = false;
+        var reverse = false;
         var sb = new StringBuilder();
 
         void FlushSegment()
         {
             if (sb.Length == 0) return;
-            currentLine.Add(new PreviewSegment(sb.ToString(), fg, bg, bold));
+            var effectiveFg = reverse ? (bg ?? "#141414") : fg;
+            var effectiveBg = reverse ? fg : bg;
+            currentLine.Add(new PreviewSegment(sb.ToString(), effectiveFg, effectiveBg, bold));
             sb.Clear();
         }
 
@@ -74,7 +77,7 @@ public static class AnsiPromptParser
                         {
                             FlushSegment();
                             var paramStr = ansiText.Substring(i + 2, end - (i + 2));
-                            ApplySgr(paramStr, defaultForegroundHex, ref fg, ref bg, ref bold);
+                            ApplySgr(paramStr, defaultForegroundHex, ref fg, ref bg, ref bold, ref reverse);
                         }
                         i = end + 1;
                         continue;
@@ -128,13 +131,15 @@ public static class AnsiPromptParser
         string defaultForegroundHex,
         ref string fg,
         ref string? bg,
-        ref bool bold)
+        ref bool bold,
+        ref bool reverse)
     {
         if (string.IsNullOrEmpty(paramStr))
         {
             fg = defaultForegroundHex;
             bg = null;
             bold = false;
+            reverse = false;
             return;
         }
 
@@ -154,12 +159,19 @@ public static class AnsiPromptParser
                     fg = defaultForegroundHex;
                     bg = null;
                     bold = false;
+                    reverse = false;
                     break;
                 case 1:
                     bold = true;
                     break;
+                case 7:
+                    reverse = true;
+                    break;
                 case 22:
                     bold = false;
+                    break;
+                case 27:
+                    reverse = false;
                     break;
                 case >= 30 and <= 37:
                     fg = Dimidium16[code - 30];

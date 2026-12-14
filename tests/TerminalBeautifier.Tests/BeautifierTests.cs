@@ -439,6 +439,217 @@ public sealed class BeautifierTests : IDisposable
     }
 
     [Fact]
+    public async Task AllBuiltInPresetsRenderLivePreviewWithoutErrorsAndJetpackIncludesDirectory()
+    {
+        var paths = new PathResolver(_sandboxRoot);
+        var facade = new FakeSystemFacade();
+        var orchestrator = new BeautifierOrchestrator(facade, paths);
+
+        foreach (var preset in StarshipPreset.Catalog)
+        {
+            var lines = await orchestrator.RenderPresetPreviewAsync(preset);
+            Assert.NotEmpty(lines);
+            var fullText = string.Join("\n", lines.Select(l => string.Concat(l.Select(s => s.Text))));
+            Assert.DoesNotContain("config error", fullText, StringComparison.OrdinalIgnoreCase);
+
+            if (preset.Id == "jetpack")
+            {
+                Assert.Contains("preview-project", fullText, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task CustomPresetValidationRejectsInvalidTomlEvenWhenStarshipExitsZero()
+    {
+        var paths = new PathResolver(_sandboxRoot);
+        var facade = new FakeSystemFacade();
+        var customService = new CustomPresetService(facade, paths, new PayloadExtractor());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            customService.ValidateTomlWithStarshipAsync("format = [unclosed"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            customService.ValidateTomlWithStarshipAsync("[character\nsuccess_symbol = 'x'"));
+    }
+
+    [Fact]
+    public void WindowsTerminalMergeClearsConflictingShellProfileOverridesWhilePreservingFontSize()
+    {
+        var input = """
+            {
+              "profiles": {
+                "defaults": {},
+                "list": [
+                  {
+                    "name": "PowerShell",
+                    "colorScheme": "Campbell",
+                    "font": { "face": "Cascadia Mono", "size": 11 }
+                  },
+                  {
+                    "name": "Command Prompt",
+                    "colorScheme": "One Half Dark",
+                    "font": { "face": "Consolas" }
+                  },
+                  {
+                    "name": "Ubuntu",
+                    "colorScheme": "Tango Dark",
+                    "font": { "face": "DejaVu Sans Mono", "size": 10 }
+                  }
+                ]
+              },
+              "schemes": []
+            }
+            """;
+
+        var merged = WindowsTerminalConfigurator.MergeSettingsJson(input, setPowerShell7AsDefault: true);
+        var root = JsonNode.Parse(merged)!.AsObject();
+        var list = root["profiles"]!["list"]!.AsArray();
+
+        var pwsh = list[0]!.AsObject();
+        Assert.False(pwsh.ContainsKey("colorScheme"));
+        Assert.False(pwsh["font"]!.AsObject().ContainsKey("face"));
+        Assert.Equal(11, pwsh["font"]!["size"]!.GetValue<int>());
+
+        var cmd = list[1]!.AsObject();
+        Assert.False(cmd.ContainsKey("colorScheme"));
+        Assert.False(cmd.ContainsKey("font"));
+
+        var ubuntu = list[2]!.AsObject();
+        Assert.Equal("Tango Dark", ubuntu["colorScheme"]!.GetValue<string>());
+        Assert.Equal("DejaVu Sans Mono", ubuntu["font"]!["face"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AnsiPromptParserSupportsReverseVideoSgr()
+    {
+        var ansi = "\x1b[31;47;7mREV\x1b[27mNORM\x1b[0m";
+        var lines = AnsiPromptParser.Parse(ansi);
+
+        Assert.Single(lines);
+        Assert.Equal("REV", lines[0][0].Text);
+        Assert.Equal("#BAB7B6", lines[0][0].ForegroundHex);
+        Assert.Equal("#CF494C", lines[0][0].BackgroundHex);
+
+        Assert.Equal("NORM", lines[0][1].Text);
+        Assert.Equal("#CF494C", lines[0][1].ForegroundHex);
+        Assert.Equal("#BAB7B6", lines[0][1].BackgroundHex);
+    }
+
+    [Fact]
+    public void TerminalFontOptionCatalogAndFallbackWork()
+    {
+        Assert.True(TerminalFontOption.Catalog.Count >= 6);
+        Assert.True(TerminalFontOption.Catalog[0].IsBundled);
+        Assert.Equal(TerminalFontOption.DefaultId, TerminalFontOption.GetById(null).Id);
+        Assert.Equal(TerminalFontOption.DefaultId, TerminalFontOption.GetById("non-existent").Id);
+        Assert.Equal("JetBrainsMono Nerd Font", TerminalFontOption.GetById("jetbrains-mono").FaceName);
+    }
+
+    [Fact]
+    public async Task FontInstallerInstallsCachedOnDemandFontAndUninstallsCleanly()
+    {
+        var paths = new PathResolver(_sandboxRoot);
+        var facade = new FakeSystemFacade();
+        var installer = new FontInstaller(facade, paths, new PayloadExtractor());
+        var font = TerminalFontOption.GetById("jetbrains-mono");
+
+        var cacheDir = installer.GetFontCacheDir(font);
+        Directory.CreateDirectory(cacheDir);
+        foreach (var spec in font.CoreFiles)
+        {
+            File.WriteAllBytes(Path.Combine(cacheDir, spec.FileName), [0x00, 0x01, 0x00, 0x00]);
+        }
+
+        var manifest = new BackupManifest();
+        await installer.InstallAsync(font, manifest, _ => { });
+
+        Assert.True(installer.IsFontInstalled(font));
+        Assert.Equal(font.CoreFiles.Count, manifest.InstalledFonts.Count);
+        Assert.Equal(font.CoreFiles.Count, facade.RegisteredFonts.Count);
+
+        installer.Uninstall(manifest, _ => { });
+        Assert.False(installer.IsFontInstalled(font));
+        Assert.Empty(facade.RegisteredFonts);
+    }
+
+    [Fact]
+    public void WindowsTerminalMergeUsesCustomFontFaceNameWhenProvided()
+    {
+        var merged = WindowsTerminalConfigurator.MergeSettingsJson(null, setPowerShell7AsDefault: true, fontFaceName: "JetBrainsMono Nerd Font");
+        var root = JsonNode.Parse(merged)!.AsObject();
+        Assert.Equal("JetBrainsMono Nerd Font", root["profiles"]!["defaults"]!["font"]!["face"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AppSettingsPersistsSelectedFontIdAlongsideTheme()
+    {
+        var portableAppDir = Path.Combine(_sandboxRoot, "PortableFontSettings");
+        Directory.CreateDirectory(portableAppDir);
+        var paths = new PathResolver(_sandboxRoot, portableRootOverride: portableAppDir);
+        var service = new AppSettingsService(paths);
+
+        service.Save(new AppSettings { IsDarkTheme = false, SelectedFontId = "fira-code" });
+        var loaded = service.Load();
+        Assert.False(loaded.IsDarkTheme);
+        Assert.Equal("fira-code", loaded.SelectedFontId);
+    }
+
+    [Fact]
+    public async Task LivePreviewWarnsOnDeprecatedOrUnknownStarshipConfigKeys()
+    {
+        var paths = new PathResolver(_sandboxRoot);
+        var facade = new FakeSystemFacade();
+        var customService = new CustomPresetService(facade, paths, new PayloadExtractor());
+
+        var legacyToml = """
+            [prompt]
+            add_newline = true
+            [character]
+            symbol = "$"
+            """;
+
+        var lines = await customService.RenderLivePreviewFromContentAsync(legacyToml);
+        var allText = string.Join("\n", lines.Select(l => string.Concat(l.Select(s => s.Text))));
+        Assert.Contains("deprecated/unknown Starship config key", allText, StringComparison.OrdinalIgnoreCase);
+
+        var validLines = await customService.RenderLivePreviewFromContentAsync("add_newline = false\n[character]\nsuccess_symbol = \"[❯](green)\"\n");
+        var validText = string.Join("\n", validLines.Select(l => string.Concat(l.Select(s => s.Text))));
+        Assert.DoesNotContain("deprecated/unknown", validText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CustomPresetCanBeEditedWhileBuiltInPresetIsRejected()
+    {
+        var paths = new PathResolver(_sandboxRoot);
+        var facade = new FakeSystemFacade();
+        var orchestrator = new BeautifierOrchestrator(facade, paths);
+
+        var imported = await orchestrator.ImportCustomPresetContentAsync(
+            "Editable Preset",
+            "add_newline = false\n[character]\nsuccess_symbol = \"[>](green)\"\n",
+            "Pasted TOML");
+
+        var updated = await orchestrator.UpdateCustomPresetAsync(
+            imported.Id,
+            "Edited Preset",
+            "add_newline = false\n[character]\nsuccess_symbol = \"[λ](cyan)\"\n");
+
+        Assert.Equal("Edited Preset", updated.DisplayName);
+        Assert.Contains("[λ](cyan)", File.ReadAllText(updated.CustomTomlPath!));
+        Assert.Contains(orchestrator.GetAllPresets(), p => p.Id == imported.Id && p.DisplayName == "Edited Preset");
+
+        // Invalid TOML edit must fail without overwriting existing content
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            orchestrator.UpdateCustomPresetAsync(imported.Id, "Edited Preset", "format = [unclosed"));
+        Assert.Contains("[λ](cyan)", File.ReadAllText(updated.CustomTomlPath!));
+
+        // Built-in presets cannot be edited
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            orchestrator.UpdateCustomPresetAsync("tokyo-night", "Hacked", "add_newline = false\n"));
+    }
+
+    [Fact]
     public void UpdateServiceBuildsValidPortableRestartScript()
     {
         var script = UpdateService.BuildUpdaterScript(

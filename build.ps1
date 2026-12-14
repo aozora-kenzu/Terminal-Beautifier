@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Menyiapkan payload offline, mem-publish TerminalBeautifier.exe portable,
     dan membuat arsip portable (.zip) untuk rilis.
@@ -590,6 +590,7 @@ if (-not [string]::IsNullOrWhiteSpace($CustomTomlOverride)) {
 }
 else {
     $customTomlCandidates = @(
+        (Join-Path -Path $RootDir -ChildPath "assets\presets\custom-default.toml"),
         (Join-PathSafe -Parent $env:USERPROFILE -Child ".config\starship.toml"),
         (Join-PathSafe -Parent $appData -Child "starship.toml")
     )
@@ -785,7 +786,15 @@ try {
         "jetpack",
         "pure-preset"
     )
+    $VendoredPresetsDir = Join-Path $RootDir "assets\presets"
     foreach ($preset in $OfficialPresets) {
+        $outPath = Join-Path $StagePresets "$preset.toml"
+        $vendoredPath = Join-Path $VendoredPresetsDir "$preset.toml"
+        if (Test-Path -LiteralPath $vendoredPath -PathType Leaf) {
+            [System.IO.File]::Copy($vendoredPath, $outPath, $true)
+            Write-Host "Menggunakan preset ter-vendor: $preset.toml"
+            continue
+        }
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $StarshipExe
         $psi.Arguments = "preset $preset"
@@ -804,7 +813,7 @@ try {
             throw "Gagal generate preset '$preset': $stderr"
         }
 
-        $outPath = Join-Path $StagePresets "$preset.toml"
+        # outPath already set above
         [System.IO.File]::WriteAllText($outPath, $stdout, $Utf8NoBom)
     }
 

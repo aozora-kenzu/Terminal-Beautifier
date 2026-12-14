@@ -2,9 +2,11 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using TerminalBeautifier.Models;
 using TerminalBeautifier.Native;
@@ -26,6 +28,9 @@ public partial class MainWindow : Window
     private readonly AppSettingsService _settingsService;
     private readonly BeautifierOrchestrator _orchestrator;
     private readonly UpdateService _updateService;
+    private readonly DispatcherTimer _toastTimer;
+    private int _toastSeq;
+    private bool _lastToastIsError;
 
     private UpdateCheckResult? _latestUpdateResult;
 
@@ -36,6 +41,9 @@ public partial class MainWindow : Window
     public MainWindow(bool screenshotMode)
     {
         InitializeComponent();
+
+        _toastTimer = new DispatcherTimer();
+        _toastTimer.Tick += (_, _) => HideToast(animate: true);
 
         var system = new WindowsSystemFacade();
         _paths = screenshotMode
@@ -48,18 +56,23 @@ public partial class MainWindow : Window
         _orchestrator = new BeautifierOrchestrator(system, _paths);
         _updateService = new UpdateService();
 
+        var appFont = (FontFamily)FindResource("AppFont");
+        var previewFont = ResolvePreviewFont(appFont, screenshotMode);
+
         _context = new MainWindowContext(
             _paths,
             _orchestrator,
             _settingsService,
             _updateService,
-            (FontFamily)FindResource("AppFont"),
-            screenshotMode);
+            appFont,
+            screenshotMode,
+            previewFont);
 
         // Suntik konteks + layanan shell ke view.
         StatusHeader.Context = _context;
         PresetPanel.Context = _context;
         ImportOverlay.Context = _context;
+        EditOverlay.Context = _context;
         AboutOverlay.ShowToast = ShowToast;
         ConfirmOverlay.ShowToast = ShowToast;
 
@@ -69,9 +82,11 @@ public partial class MainWindow : Window
         AboutOverlay.SetAppFolder(_paths.AppFolder);
         AboutOverlay.SetDataFolder(_paths.PortableDataRoot);
 
+        string? initialFontId = null;
         if (!screenshotMode)
         {
             var savedSettings = _settingsService.Load();
+            initialFontId = savedSettings.SelectedFontId;
             _context.IsDarkTheme = savedSettings.IsDarkTheme;
             if (!_context.IsDarkTheme)
             {
@@ -80,15 +95,28 @@ public partial class MainWindow : Window
             }
         }
 
+        if (screenshotMode)
+        {
+            ComponentsPanel.LoadFonts(f => f.IsBundled, TerminalFontOption.DefaultId);
+        }
+        else
+        {
+            ComponentsPanel.LoadFonts(f => _orchestrator.IsFontInstalled(f), initialFontId);
+        }
+
         // Wiring event view -> shell.
         TitleBar.ThemeToggleRequested += (_, _) => SetThemeVisualState(!_context.IsDarkTheme, persist: true);
         TitleBar.AboutRequested += (_, _) => { CloseAllOverlays(); AboutOverlay.Show(); };
         TitleBar.UpdatePillClicked += (_, _) => { CloseAllOverlays(); AboutOverlay.Show(); };
         TitleBar.RefreshRequested += (_, _) => { RefreshEnvironmentStatus(); AppendLog("Environment status rescanned."); };
+        ComponentsPanel.SelectedFontChanged += (_, font) => OnSelectedFontChanged(font);
         PresetPanel.ImportRequested += (_, _) => ImportOverlay.Show();
+        PresetPanel.EditRequested += (_, preset) => { CloseAllOverlays(); EditOverlay.Show(preset); };
         PresetPanel.DeleteRequested += (_, preset) => DeletePreset(preset);
         ImportOverlay.ImportSucceeded += (_, preset) => OnImportSucceeded(preset);
         ImportOverlay.CloseRequested += (_, _) => CloseAllOverlays();
+        EditOverlay.EditSucceeded += (_, updated) => OnEditSucceeded(updated);
+        EditOverlay.CloseRequested += (_, _) => CloseAllOverlays();
         AboutOverlay.CloseRequested += (_, _) => CloseAllOverlays();
         AboutOverlay.CheckUpdateRequested += async (_, _) => await RunUpdateCheckAsync(silent: false);
         AboutOverlay.UpdateRestartRequested += (_, _) => OnUpdateRestartRequested();
@@ -182,7 +210,7 @@ public partial class MainWindow : Window
 
         // 1. Main view - One Dark
         CloseAllOverlays();
-        StatusHeader.HideToast();
+        HideToast(animate: false);
         PresetPanel.SelectIndex(0);
         await RenderShotAsync("main-one-dark.png");
 
@@ -289,7 +317,9 @@ public partial class MainWindow : Window
             ConfirmOverlay.Hide();
             e.Handled = true;
         }
-        else if (ImportOverlay.Visibility == Visibility.Visible || AboutOverlay.Visibility == Visibility.Visible)
+        else if (ImportOverlay.Visibility == Visibility.Visible ||
+                 EditOverlay.Visibility == Visibility.Visible ||
+                 AboutOverlay.Visibility == Visibility.Visible)
         {
             CloseAllOverlays();
             e.Handled = true;
@@ -305,7 +335,11 @@ public partial class MainWindow : Window
         ((App)Application.Current).ApplyTheme(_context.IsDarkTheme);
         if (persist)
         {
-            _settingsService.Save(new AppSettings { IsDarkTheme = _context.IsDarkTheme });
+            _settingsService.Save(new AppSettings
+            {
+                IsDarkTheme = _context.IsDarkTheme,
+                SelectedFontId = ComponentsPanel.SelectedFontId
+            });
         }
 
         TitleBar.SetThemeIcon(_context.IsDarkTheme);
@@ -323,10 +357,41 @@ public partial class MainWindow : Window
         }
     }
 
+    private FontFamily ResolvePreviewFont(FontFamily fallbackFont, bool screenshotMode)
+    {
+        if (screenshotMode) return fallbackFont;
+        try
+        {
+            var dir = _orchestrator.EnsurePreviewFontDirectory();
+            if (string.IsNullOrEmpty(dir)) return fallbackFont;
+            var dirUri = new Uri(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar);
+            return new FontFamily(dirUri, "./#IoskeleyMono Nerd Font");
+        }
+        catch
+        {
+            return fallbackFont;
+        }
+    }
+
+    private void OnSelectedFontChanged(TerminalFontOption font)
+    {
+        if (!_context.ScreenshotMode)
+        {
+            _settingsService.Save(new AppSettings
+            {
+                IsDarkTheme = _context.IsDarkTheme,
+                SelectedFontId = font.Id
+            });
+            RefreshEnvironmentStatus();
+        }
+    }
+
     private void RefreshEnvironmentStatus()
     {
-        var status = _orchestrator.DetectStatus();
-        StatusHeader.RefreshStatus(status, _paths.BackupDir);
+        var selectedFont = TerminalFontOption.GetById(ComponentsPanel.SelectedFontId);
+        ComponentsPanel.LoadFonts(f => _orchestrator.IsFontInstalled(f), selectedFont.Id);
+        var status = _orchestrator.DetectStatus(selectedFont.Id);
+        StatusHeader.RefreshStatus(status, _paths.BackupDir, selectedFont.DisplayName);
         ComponentsPanel.ApplyEnvironmentStatus(status, _context.IsBusy);
         ActionBar.SetRestoreEnabled(status.HasBackup && !_context.IsBusy);
     }
@@ -335,8 +400,81 @@ public partial class MainWindow : Window
     // LAYANAN SHELL (toast, confirm, overlay) — delegasi ke view
     // =====================================================================
 
-    private void ShowToast(string message, bool isError = false) =>
-        StatusHeader.ShowToast(message, isError);
+    private void ShowToast(string message, bool isError = false)
+    {
+        _toastSeq++;
+        _lastToastIsError = isError;
+        _toastTimer.Stop();
+        ToastBanner.BeginAnimation(OpacityProperty, null);
+
+        ToastMessageText.Text = message;
+        if (isError)
+        {
+            ToastBanner.SetResourceReference(Border.BackgroundProperty, "ToastErrorBgBrush");
+            ToastBanner.SetResourceReference(Border.BorderBrushProperty, "ToastErrorBorderBrush");
+            ToastMessageText.SetResourceReference(TextBlock.ForegroundProperty, "RestoreFgBrush");
+            ToastDot.Fill = UiHelpers.BrushFromHex("#F87171");
+        }
+        else
+        {
+            ToastBanner.SetResourceReference(Border.BackgroundProperty, "ToastSuccessBgBrush");
+            ToastBanner.SetResourceReference(Border.BorderBrushProperty, "ToastSuccessBorderBrush");
+            ToastMessageText.SetResourceReference(TextBlock.ForegroundProperty, "VersionPillFgBrush");
+            ToastDot.Fill = UiHelpers.BrushFromHex("#4ADE80");
+        }
+
+        ToastBanner.Visibility = Visibility.Visible;
+        var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        ToastBanner.BeginAnimation(OpacityProperty, fadeIn);
+
+        _toastTimer.Interval = TimeSpan.FromSeconds(isError ? 6 : 4);
+        _toastTimer.Start();
+    }
+
+    private void HideToast(bool animate = true)
+    {
+        _toastTimer.Stop();
+        if (!animate || ToastBanner.Visibility != Visibility.Visible)
+        {
+            _toastSeq++;
+            ToastBanner.BeginAnimation(OpacityProperty, null);
+            ToastBanner.Opacity = 0;
+            ToastBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var seq = ++_toastSeq;
+        var fadeOut = new DoubleAnimation(ToastBanner.Opacity, 0, TimeSpan.FromMilliseconds(220))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (_toastSeq == seq)
+            {
+                ToastBanner.Visibility = Visibility.Collapsed;
+            }
+        };
+        ToastBanner.BeginAnimation(OpacityProperty, fadeOut);
+    }
+
+    private void DismissToastBtn_Click(object sender, RoutedEventArgs e) =>
+        HideToast(animate: true);
+
+    private void ToastBanner_MouseEnter(object sender, MouseEventArgs e) =>
+        _toastTimer.Stop();
+
+    private void ToastBanner_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (ToastBanner.Visibility == Visibility.Visible)
+        {
+            _toastTimer.Interval = TimeSpan.FromSeconds(_lastToastIsError ? 6 : 4);
+            _toastTimer.Start();
+        }
+    }
 
     private void ShowConfirm(string title, string message, string confirmLabel, bool isDanger, Func<Task> onConfirm) =>
         ConfirmOverlay.Show(title, message, confirmLabel, isDanger, onConfirm);
@@ -345,11 +483,12 @@ public partial class MainWindow : Window
     {
         AboutOverlay.Hide();
         ImportOverlay.Hide();
+        EditOverlay.Hide();
         ConfirmOverlay.Hide();
     }
 
     // =====================================================================
-    // IMPORT & DELETE PRESET
+    // IMPORT, EDIT & DELETE PRESET
     // =====================================================================
 
     private void OnImportSucceeded(StarshipPreset imported)
@@ -358,6 +497,14 @@ public partial class MainWindow : Window
         ReloadPresetList(imported.Id);
         AppendLog($"Imported and validated custom preset '{imported.DisplayName}'.");
         ShowToast($"Custom preset '{imported.DisplayName}' imported successfully.");
+    }
+
+    private void OnEditSucceeded(StarshipPreset updated)
+    {
+        CloseAllOverlays();
+        ReloadPresetList(updated.Id);
+        AppendLog($"Updated and validated custom preset '{updated.DisplayName}'.");
+        ShowToast($"Custom preset '{updated.DisplayName}' saved and validated.");
     }
 
     private void DeletePreset(StarshipPreset preset)
@@ -497,6 +644,7 @@ public partial class MainWindow : Window
         var options = new InstallOptions
         {
             SelectedPresetId = preset.Id,
+            SelectedFontId = ComponentsPanel.SelectedFontId,
             InstallFont = ComponentsPanel.InstallFont,
             ConfigurePs5 = ComponentsPanel.ConfigurePs5,
             ConfigurePs7 = ComponentsPanel.ConfigurePs7,
@@ -508,7 +656,7 @@ public partial class MainWindow : Window
 
         await RunBusyOperationAsync(
             p => _orchestrator.ApplyAsync(options, p),
-            $"Applied '{preset.DisplayName}'! Open a new terminal tab to see the changes.");
+            $"Applied '{preset.DisplayName}'! Restart Windows Terminal (close all tabs and reopen) to see the changes.");
     }
 
     private async Task OnPresetOnlyRequestedAsync()
@@ -534,7 +682,7 @@ public partial class MainWindow : Window
     private async Task RunBusyOperationAsync(Func<IProgress<ProgressReport>, Task> action, string successToast)
     {
         SetBusy(true);
-        StatusHeader.HideToast();
+        HideToast(animate: false);
         ActivityLog.SetProgress(0);
 
         var progress = new Progress<ProgressReport>(report =>

@@ -1,12 +1,14 @@
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using TerminalBeautifier.Models;
 
 namespace TerminalBeautifier.Services;
 
 public sealed class AppSettings
 {
     public bool IsDarkTheme { get; set; } = true;
+    public string SelectedFontId { get; set; } = TerminalFontOption.DefaultId;
 }
 
 public sealed class AppSettingsService

@@ -78,11 +78,67 @@
                                            Panel.ZIndex="100"
                                            Margin="0,46,0,0" />
 
+            <!-- IN-WINDOW OVERLAY 2B: EDIT CUSTOM STARSHIP PRESET -->
+            <views:EditPresetOverlayView x:Name="EditOverlay"
+                                         Visibility="Collapsed"
+                                         Panel.ZIndex="100"
+                                         Margin="0,46,0,0" />
+
             <!-- IN-WINDOW OVERLAY 3: INLINE CONFIRMATION (NO MESSAGEBOX) -->
             <views:ConfirmOverlayView x:Name="ConfirmOverlay"
                                       Visibility="Collapsed"
                                       Panel.ZIndex="110"
                                       Margin="0,46,0,0" />
+
+            <!-- FLOATING TOP-CENTER AUTO-DISMISS TOAST -->
+            <Border x:Name="ToastBanner"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Margin="0,58,0,0"
+                    MaxWidth="640"
+                    Panel.ZIndex="150"
+                    Visibility="Collapsed"
+                    Opacity="0"
+                    Background="{DynamicResource ToastSuccessBgBrush}"
+                    BorderBrush="{DynamicResource ToastSuccessBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="14,9"
+                    MouseEnter="ToastBanner_MouseEnter"
+                    MouseLeave="ToastBanner_MouseLeave">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="16"
+                                      ShadowDepth="4"
+                                      Direction="270"
+                                      Opacity="0.35"
+                                      Color="#000000" />
+                </Border.Effect>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse Grid.Column="0"
+                             x:Name="ToastDot"
+                             Width="8" Height="8"
+                             Fill="#4ADE80"
+                             VerticalAlignment="Center"
+                             Margin="0,0,9,0" />
+                    <TextBlock Grid.Column="1"
+                               x:Name="ToastMessageText"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                    <Button Grid.Column="2"
+                            Content="&#x2715;"
+                            Click="DismissToastBtn_Click"
+                            Width="22" Height="22"
+                            Margin="10,0,0,0"
+                            Style="{StaticResource TitleBarButtonStyle}" />
+                </Grid>
+            </Border>
         </Grid>
     </Border>
 </Window>

@@ -155,23 +155,9 @@ jobs:
             $archive.Dispose()
           }
 
-      - name: Create placeholder custom starship.toml for release runner
-        shell: pwsh
-        run: |
-          $toml = @'
-          add_newline = false
-          [character]
-          success_symbol = "[❯](bold green)"
-          error_symbol = "[❯](bold red)"
-          '@
-          $tomlPath = Join-Path $env:RUNNER_TEMP 'starship.release.toml'
-          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-          [System.IO.File]::WriteAllText($tomlPath, $toml, $utf8NoBom)
-          "CI_STARSHIP_TOML=$tomlPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
       - name: Pack payload
         shell: pwsh
-        run: pwsh -NoProfile -File build.ps1 -PackOnly -CustomStarshipToml "$env:CI_STARSHIP_TOML"
+        run: pwsh -NoProfile -File build.ps1 -PackOnly
 
       - name: Run tests (Release)
         shell: pwsh
@@ -179,7 +165,7 @@ jobs:
 
       - name: Build portable exe, zip and SHA-256 checksums
         shell: pwsh
-        run: pwsh -NoProfile -File build.ps1 -CustomStarshipToml "$env:CI_STARSHIP_TOML"
+        run: pwsh -NoProfile -File build.ps1
 
       - name: Run standalone self-test
         shell: pwsh

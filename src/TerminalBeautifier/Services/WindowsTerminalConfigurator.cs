@@ -30,7 +30,7 @@ public sealed class WindowsTerminalConfigurator
         _paths = paths;
     }
 
-    public void Configure(bool ps7Available, Action<string> log)
+    public void Configure(bool ps7Available, Action<string> log, string? fontFaceName = null)
     {
         var settingsPath = _paths.ResolveWindowsTerminalSettingsPath(allowCreateStoreDefault: false);
         if (string.IsNullOrEmpty(settingsPath))
@@ -41,7 +41,8 @@ public sealed class WindowsTerminalConfigurator
 
         var updatedJson = MergeSettingsJson(
             File.Exists(settingsPath) ? File.ReadAllText(settingsPath, Encoding.UTF8) : null,
-            ps7Available);
+            ps7Available,
+            fontFaceName);
 
         var dir = Path.GetDirectoryName(settingsPath);
         if (!string.IsNullOrEmpty(dir))
@@ -53,7 +54,7 @@ public sealed class WindowsTerminalConfigurator
         log($"Updated Windows Terminal settings.json: {settingsPath}");
     }
 
-    public static string MergeSettingsJson(string? existingJson, bool setPowerShell7AsDefault)
+    public static string MergeSettingsJson(string? existingJson, bool setPowerShell7AsDefault, string? fontFaceName = null)
     {
         JsonObject root;
         if (!string.IsNullOrWhiteSpace(existingJson))
@@ -98,7 +99,29 @@ public sealed class WindowsTerminalConfigurator
             font = new JsonObject();
             defaults["font"] = font;
         }
-        font["face"] = FontFaceName;
+        font["face"] = string.IsNullOrWhiteSpace(fontFaceName) ? FontFaceName : fontFaceName;
+
+        // Hapus override per-profil pada profil PowerShell/CMD agar mewarisi Dimidium & Nerd Font dari defaults
+        if (profiles["list"] is JsonArray profileList)
+        {
+            foreach (var node in profileList)
+            {
+                if (node is not JsonObject profileObj || !IsTargetShellProfile(profileObj))
+                {
+                    continue;
+                }
+
+                profileObj.Remove("colorScheme");
+                if (profileObj["font"] is JsonObject profileFont)
+                {
+                    profileFont.Remove("face");
+                    if (profileFont.Count == 0)
+                    {
+                        profileObj.Remove("font");
+                    }
+                }
+            }
+        }
 
         var schemes = root["schemes"] as JsonArray;
         if (schemes is null)
@@ -119,6 +142,26 @@ public sealed class WindowsTerminalConfigurator
         }
 
         return root.ToJsonString(WriteOptions) + Environment.NewLine;
+    }
+
+    private static bool IsTargetShellProfile(JsonObject profile)
+    {
+        foreach (var propName in new[] { "name", "source", "commandline" })
+        {
+            if (profile[propName] is JsonValue val &&
+                val.TryGetValue<string>(out var text) &&
+                !string.IsNullOrWhiteSpace(text))
+            {
+                if (text.Contains("powershell", StringComparison.OrdinalIgnoreCase) ||
+                    text.Contains("pwsh", StringComparison.OrdinalIgnoreCase) ||
+                    text.Contains("command prompt", StringComparison.OrdinalIgnoreCase) ||
+                    text.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static JsonObject CreateDimidiumScheme() => new()

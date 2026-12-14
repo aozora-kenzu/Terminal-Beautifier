@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid
           Background="{DynamicResource OverlayScrimBrush}">
-        <Border Width="540"
+        <Border Width="560"
                 VerticalAlignment="Center"
                 HorizontalAlignment="Center"
                 Background="{DynamicResource BgSurfaceBrush}"
@@ -44,6 +44,7 @@
                     <TextBox x:Name="ImportNameTextBox"
                              Background="{DynamicResource CheckBoxBgBrush}"
                              Foreground="{DynamicResource InkPrimaryBrush}"
+                             CaretBrush="{DynamicResource InkPrimaryBrush}"
                              BorderBrush="{DynamicResource CheckBoxBorderBrush}"
                              BorderThickness="1"
                              Padding="9,7"
@@ -63,13 +64,14 @@
                              TextChanged="ImportUrlTextBox_TextChanged"
                              Background="{DynamicResource CheckBoxBgBrush}"
                              Foreground="{DynamicResource InkPrimaryBrush}"
+                             CaretBrush="{DynamicResource InkPrimaryBrush}"
                              BorderBrush="{DynamicResource CheckBoxBorderBrush}"
                              BorderThickness="1"
                              Padding="9,7"
                              FontSize="12"
                              Margin="0,0,0,12" />
 
-                    <Grid>
+                    <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -93,6 +95,45 @@
                                    TextTrimming="CharacterEllipsis"
                                    Margin="10,0,0,0" />
                     </Grid>
+
+                    <Border Height="1" Background="{DynamicResource BorderHairlineBrush}" Margin="0,0,0,10" />
+
+                    <Grid Margin="0,0,0,5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Or Paste Raw .toml Content"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource InkPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                x:Name="ImportPasteClipboardBtn"
+                                Content="Paste Clipboard"
+                                Click="ImportPasteClipboardBtn_Click"
+                                Style="{StaticResource BaseActionButton}"
+                                Background="{DynamicResource BgSubtleBrush}"
+                                BorderBrush="{DynamicResource BorderStrongBrush}"
+                                Foreground="{DynamicResource InkPrimaryBrush}"
+                                Padding="9,4"
+                                FontSize="10.5" />
+                    </Grid>
+                    <TextBox x:Name="ImportTomlTextBox"
+                             AcceptsReturn="True"
+                             TextWrapping="NoWrap"
+                             VerticalScrollBarVisibility="Auto"
+                             HorizontalScrollBarVisibility="Auto"
+                             Height="135"
+                             TextChanged="ImportTomlTextBox_TextChanged"
+                             Background="{DynamicResource CheckBoxBgBrush}"
+                             Foreground="{DynamicResource InkPrimaryBrush}"
+                             CaretBrush="{DynamicResource InkPrimaryBrush}"
+                             BorderBrush="{DynamicResource CheckBoxBorderBrush}"
+                             BorderThickness="1"
+                             Padding="9,7"
+                             FontSize="11" />
 
                     <TextBlock x:Name="ImportErrorText"
                                Visibility="Collapsed"
