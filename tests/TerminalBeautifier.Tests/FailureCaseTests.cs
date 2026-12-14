@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using TerminalBeautifier.Models;
 using TerminalBeautifier.Services;
 using Xunit;
 
@@ -319,6 +320,69 @@ public sealed class FailureCaseTests
         finally
         {
             try { if (Directory.Exists(tempOut)) Directory.Delete(tempOut, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void CorruptCustomPresetIndexIsPreservedInsteadOfSilentlyReset()
+    {
+        var sandbox = Path.Combine(Path.GetTempPath(), $"tb_corrupt_presets_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new PathResolver(sandbox);
+            Directory.CreateDirectory(paths.CustomPresetsDir);
+            File.WriteAllText(paths.CustomPresetsIndexPath, "{ invalid json");
+
+            var presetService = new CustomPresetService(
+                new WindowsSystemFacade(),
+                paths,
+                new PayloadExtractor());
+
+            Assert.Empty(presetService.LoadCustomPresets());
+            Assert.False(File.Exists(paths.CustomPresetsIndexPath));
+            Assert.Single(Directory.GetFiles(paths.CustomPresetsDir, "index.json.corrupt-*"));
+        }
+        finally
+        {
+            try { if (Directory.Exists(sandbox)) Directory.Delete(sandbox, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void RestorePreservesPreexistingAppDataDirectories()
+    {
+        var sandbox = Path.Combine(Path.GetTempPath(), $"tb_restore_dirs_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new PathResolver(sandbox);
+            var system = new WindowsSystemFacade();
+            var payload = new PayloadExtractor();
+            var backup = new BackupRestoreService(
+                system,
+                paths,
+                new FontInstaller(system, paths, payload),
+                new EnvironmentPathService(system),
+                new PowerShellConfigurator(system, paths, payload),
+                new CmdConfigurator(system, paths, payload));
+
+            Directory.CreateDirectory(paths.BinDir);
+            Directory.CreateDirectory(paths.ClinkBinDir);
+            Directory.CreateDirectory(paths.CacheDir);
+            File.WriteAllText(Path.Combine(paths.BinDir, "existing.txt"), "keep");
+            File.WriteAllText(Path.Combine(paths.ClinkBinDir, "existing.txt"), "keep");
+            File.WriteAllText(Path.Combine(paths.CacheDir, "existing.txt"), "keep");
+
+            var manifest = new BackupManifest();
+            backup.SaveManifest(manifest);
+            backup.Restore(_ => { });
+
+            Assert.True(File.Exists(Path.Combine(paths.BinDir, "existing.txt")));
+            Assert.True(File.Exists(Path.Combine(paths.ClinkBinDir, "existing.txt")));
+            Assert.True(File.Exists(Path.Combine(paths.CacheDir, "existing.txt")));
+        }
+        finally
+        {
+            try { if (Directory.Exists(sandbox)) Directory.Delete(sandbox, recursive: true); } catch { }
         }
     }
 

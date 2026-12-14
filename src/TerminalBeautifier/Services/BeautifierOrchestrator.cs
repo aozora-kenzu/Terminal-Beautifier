@@ -281,7 +281,12 @@ public sealed class BeautifierOrchestrator
         var starshipExists = _system.FindExecutableOnPath("starship.exe") is not null;
         var ezaExists = _system.FindExecutableOnPath("eza.exe") is not null;
 
+        var binDirExisted = Directory.Exists(_paths.BinDir);
         Directory.CreateDirectory(_paths.BinDir);
+        if (!binDirExisted && !manifest.CreatedDirectories.Contains(_paths.BinDir, StringComparer.OrdinalIgnoreCase))
+        {
+            manifest.CreatedDirectories.Add(_paths.BinDir);
+        }
 
         var localStarship = Path.Combine(_paths.BinDir, "starship.exe");
         var localEza = Path.Combine(_paths.BinDir, "eza.exe");

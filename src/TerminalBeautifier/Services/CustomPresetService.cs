@@ -414,7 +414,16 @@ public sealed class CustomPresetService
 
     public IReadOnlyList<StarshipPreset> LoadCustomPresets()
     {
-        var records = LoadRecords();
+        List<CustomPresetRecord> records;
+        try
+        {
+            records = LoadRecords();
+        }
+        catch (InvalidDataException)
+        {
+            return [];
+        }
+
         var list = new List<StarshipPreset>();
         foreach (var rec in records)
         {
@@ -614,11 +623,31 @@ public sealed class CustomPresetService
         try
         {
             var json = File.ReadAllText(_paths.CustomPresetsIndexPath, Encoding.UTF8);
-            return JsonSerializer.Deserialize<List<CustomPresetRecord>>(json) ?? [];
+            var records = JsonSerializer.Deserialize<List<CustomPresetRecord>>(json);
+            if (records is null)
+            {
+                throw new InvalidDataException("Custom preset index must contain a JSON array.");
+            }
+            return records;
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            return [];
+            var corruptPath = _paths.CustomPresetsIndexPath +
+                $".corrupt-{DateTimeOffset.Now:yyyyMMddHHmmss}-{Guid.NewGuid():N}";
+            try
+            {
+                File.Move(_paths.CustomPresetsIndexPath, corruptPath);
+            }
+            catch (Exception moveEx) when (moveEx is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidDataException(
+                    $"Custom preset index is corrupt and could not be backed up safely: {_paths.CustomPresetsIndexPath}",
+                    ex);
+            }
+
+            throw new InvalidDataException(
+                $"Custom preset index is corrupt. It was preserved at: {corruptPath}",
+                ex);
         }
     }
 

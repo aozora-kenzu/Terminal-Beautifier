@@ -2,7 +2,7 @@
 
 <img src="src/TerminalBeautifier/Assets/icon.png" alt="TerminalBeautifier Logo" width="96" height="96" />
 
-<h1>TerminalBeautifier (v1.0.3)</h1>
+<h1>TerminalBeautifier (v1.0.4)</h1>
 
 <p><strong>Portable 1-Click Windows Terminal, PowerShell &amp; CMD Beautifier</strong><br />
 Built with <strong>.NET 10</strong> + <strong>WPF</strong> &middot; Zero Admin Required &middot; Styled with Zed.dev One Dark / One Light UI &amp; Ioskeley Mono</p>
@@ -94,7 +94,7 @@ Built with <strong>.NET 10</strong> + <strong>WPF</strong> &middot; Zero Admin R
 Get the latest portable build from the [GitHub Releases](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) page:
 
 - **Standalone Portable `.exe`**: [TerminalBeautifier.exe](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest/download/TerminalBeautifier.exe) — single-file self-contained executable with embedded tools & fonts, no installation required.
-- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.3-win-x64-portable.zip` (plus `.sha256` checksums) from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`, `TOOL-VERSIONS.txt`). The zip and `.sha256` files are created by `build.ps1` after publishing.
+- **Portable `.zip` Archive**: Download `TerminalBeautifier-v1.0.4-win-x64-portable.zip` (plus `.sha256` checksums) from [Latest Release](https://github.com/aozora-kenzu/Terminal-Beautifier/releases/latest) — includes `TerminalBeautifier.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `licenses/` (`GPL-3.0.txt`, `EUPL-1.2.txt`, `SOURCE-OFFER.txt`, `TOOL-VERSIONS.txt`). The zip and `.sha256` files are created by `build.ps1` after publishing.
 
 TerminalBeautifier separates **portable user data** (stored next to the executable) from **local Windows shell binaries** (kept in `%LOCALAPPDATA%` so your terminals never break if you unplug a USB drive):
 

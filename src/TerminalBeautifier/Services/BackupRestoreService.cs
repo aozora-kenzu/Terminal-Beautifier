@@ -199,9 +199,6 @@ public sealed class BackupRestoreService
         {
             TryDeleteDirectory(dir, log);
         }
-        TryDeleteDirectory(_paths.BinDir, log);
-        TryDeleteDirectory(_paths.ClinkBinDir, log);
-        TryDeleteDirectory(_paths.CacheDir, log);
 
         // Clean up empty backup folders and empty data\ folder (never touch AppFolder)
         TryDeleteDirectory(_paths.BackupDir, _ => { });
